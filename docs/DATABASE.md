@@ -36,7 +36,8 @@ Connection lifecycle includes:
 | `addonOptions` | Tenant (`restaurantId`) | Group-owned modifier options with non-negative pricing and availability toggles |
 | `menuSettings` | Tenant (`restaurantId`) | Restaurant OPEN/CLOSED, pause orders, busy mode prep buffer, dine-in, menu publish flags |
 | `menuImages` | Tenant (`restaurantId`) | Tenant-tracked food/category image metadata preventing cross-tenant asset deletion |
-| `orders` | Tenant (`restaurantId`) | Planned Phase 5+: Order header, `tableId`, `tableSessionId`, status, totals |
+| `orders` | Tenant (`restaurantId`) | Dine-in orders with atomic `orderNumber`, immutable item/addon price snapshots, minor-unit totals, hashed `orderAccessTokenHash`, and unique `idempotencyKey` |
+| `orderCounters` | Tenant (`restaurantId`) | Per-restaurant yearly atomic sequence counter (`{ restaurantId, year }`) |
 | `payments` | Tenant (`restaurantId`) | Planned Future: Payment transactions, gateway references, payment method |
 
 ---

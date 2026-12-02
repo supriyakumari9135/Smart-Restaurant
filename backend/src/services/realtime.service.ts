@@ -10,6 +10,10 @@ export function buildPublicMenuRoom(slug: string): string {
   return `public:menu:${slug.toLowerCase()}`;
 }
 
+export function buildPublicOrderRoom(orderAccessTokenHash: string): string {
+  return `public:order:${orderAccessTokenHash}`;
+}
+
 export const realtimeService = {
   /**
    * Emits an event strictly to authenticated staff/owners connected to the restaurant's private room.
@@ -54,5 +58,25 @@ export const realtimeService = {
       slug: slug.toLowerCase(),
       emittedAt: new Date().toISOString(),
     });
+  },
+
+  /**
+   * Emits customer-safe order status updates strictly to the verified order access token room.
+   */
+  emitToPublicOrder(
+    orderAccessTokenHash: string,
+    event: SocketEventName,
+    safePayload: Record<string, unknown>
+  ): void {
+    const io = getSocketServer();
+    if (!io) {
+      return;
+    }
+    const room = buildPublicOrderRoom(orderAccessTokenHash);
+    io.to(room).emit(event, {
+      ...safePayload,
+      emittedAt: new Date().toISOString(),
+    });
+    logger.info('Socket event emitted to public order room', { event });
   },
 };

@@ -22,6 +22,7 @@ export const COLLECTIONS = {
   MENU_IMAGES: 'menuImages',
   ORDERS: 'orders',
   ORDER_ITEMS: 'orderItems',
+  ORDER_COUNTERS: 'orderCounters',
   SERVICE_REQUESTS: 'serviceRequests',
   STAFF_TASKS: 'staffTasks',
   PAYMENTS: 'payments',

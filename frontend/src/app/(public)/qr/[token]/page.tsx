@@ -3,10 +3,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Clock, MapPin, QrCode, Users, Utensils } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { tablesService } from '@/services/tables.service';
@@ -145,14 +147,29 @@ export default function PublicQrLandingPage() {
             </div>
 
             <div
-              className="rounded-xl p-4 text-center text-xs text-white"
+              className="space-y-3 rounded-xl p-4 text-center text-xs text-white"
               style={{ backgroundColor: primaryColor }}
             >
               <p className="font-semibold">
                 {settings.qrOrderingReady
-                  ? 'Your table is verified. Digital menu and instant ordering will appear here automatically once enabled for this dining room.'
+                  ? 'Your table is verified. Browse our digital menu and place your dine-in order directly from your phone.'
                   : 'QR ordering is currently paused by the restaurant. Please ask your waiter for assistance.'}
               </p>
+              {settings.qrOrderingReady && restaurant.slug && (
+                <Link
+                  href={`/r/${encodeURIComponent(restaurant.slug)}/table/${encodeURIComponent(token)}`}
+                  className="block"
+                >
+                  <Button
+                    type="button"
+                    variant="orange"
+                    size="lg"
+                    className="w-full font-bold shadow-sm"
+                  >
+                    Browse Menu &amp; Order
+                  </Button>
+                </Link>
+              )}
             </div>
           </CardContent>
         </Card>

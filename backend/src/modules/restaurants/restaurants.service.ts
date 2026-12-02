@@ -185,6 +185,9 @@ export const restaurantsService = {
     if (input.notifications) {
       settings.notifications = { ...settings.notifications, ...input.notifications };
     }
+    if (input.billing) {
+      settings.billing = { ...(settings.billing ?? {}), ...input.billing };
+    }
 
     await settings.save();
 

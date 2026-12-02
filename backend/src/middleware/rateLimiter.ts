@@ -61,3 +61,18 @@ export const publicMenuRateLimiter = rateLimit({
     },
   },
 });
+
+export const publicOrderRateLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: env.IS_TEST ? 1000 : 90,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
+  message: {
+    success: false,
+    message: 'Too many ordering requests from this device. Please wait a moment and try again.',
+    error: {
+      code: 'ORDER_RATE_LIMIT_EXCEEDED',
+    },
+  },
+});

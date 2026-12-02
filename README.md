@@ -6,6 +6,7 @@
 - **Phase 2**: Authentication, rotating HttpOnly refresh cookies, CSRF protection, role-based access control (RBAC), multi-tenant `RestaurantMembership` data isolation, owner registration & email verification, 4-step restaurant onboarding wizard, staff invitation lifecycle, Super Admin governance, and audit logging.
 - **Phase 3**: Restaurant Profile & Operating Hours, Restaurant Settings (General, Dining, QR, Notifications), Dining Sections / Floors CRUD, Table Management (single & bulk creation, 8-status tracking, dining sessions open/close, reservations, activity timeline), Cryptographic QR Code Generation/Rotation/Download (PNG & SVG) with 3 print templates, and Rate-Limited Public QR Resolution (`/qr/[token]`).
 - **Phase 4**: Digital Menu Management & Availability System (`MenuCategory`, `MenuItem`, `AddonGroup`, `AddonOption`, `MenuSettings`, `MenuImage`), secure multipart image upload + Cloudinary/local fallback, item availability/sold-out/bestseller/publish flows, authoritative restaurant availability (OPEN/CLOSED, Pause Orders, Busy Mode, Dine-In), live customer menu preview (`/owner/menu/preview`), read-only Public Menu APIs, and Socket.IO tenant-isolated realtime updates.
+- **Phase 5**: Customer QR Ordering, Scoped Cart, Checkout & Order Tracking (`/r/[restaurantSlug]/table/[qrToken]`, `/checkout`, `/r/[restaurantSlug]/order/[orderAccessToken]`), atomic `OrderCounter` order numbering (`ORD-YYYY-0001`), server-side minor-unit pricing + tax/service charge computation, immutable `Order` / `OrderItem` snapshots, idempotent checkout protection, cryptographic `orderAccessToken` tracking, and Socket.IO realtime order status updates.
 
 ---
 
@@ -73,7 +74,7 @@ npm run build
 
 ## Key Frontend Routes
 
-- **Public Auth & Guest QR**: `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/accept-invitation`, `/select-restaurant`, `/unauthorized`, `/qr/[token]`
+- **Public Auth & Guest QR**: `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/accept-invitation`, `/select-restaurant`, `/unauthorized`, `/qr/[token]`, `/r/[restaurantSlug]/table/[qrToken]`, `/r/[restaurantSlug]/table/[qrToken]/checkout`, `/r/[restaurantSlug]/order/[orderAccessToken]`
 - **Owner Onboarding Wizard**: `/onboarding/restaurant`, `/onboarding/location`, `/onboarding/business`, `/onboarding/review`
 - **Owner / Manager Area**: `/owner/dashboard`, `/owner/team`, `/owner/team/invitations`, `/owner/restaurant-profile`, `/owner/tables`, `/owner/tables/create`, `/owner/tables/[id]`, `/owner/dining-sections`, `/owner/qr-management`, `/owner/menu`, `/owner/menu/categories`, `/owner/menu/items`, `/owner/menu/addons`, `/owner/menu/settings`, `/owner/menu/preview`, `/owner/profile`, `/owner/settings`
 - **Staff & Kitchen Areas**: `/staff/dashboard`, `/staff/profile`, `/kitchen/dashboard`

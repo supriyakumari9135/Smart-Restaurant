@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { publicMenuRateLimiter, publicQrRateLimiter } from '../../middleware/rateLimiter';
+import {
+  publicMenuRateLimiter,
+  publicOrderRateLimiter,
+  publicQrRateLimiter,
+} from '../../middleware/rateLimiter';
+import { validateRequest } from '../../middleware/validate';
+import { createPublicOrderSchema } from '../orders/order.validation';
+import { ordersController } from '../orders/orders.controller';
 import {
   getPublicRestaurantAvailability,
   getPublicRestaurantCategories,
@@ -11,6 +18,11 @@ import {
 const publicRouter = Router();
 
 publicRouter.get('/qr/:token', publicQrRateLimiter, resolvePublicQrToken);
+publicRouter.get(
+  '/restaurants/:slug/qr/:qrToken',
+  publicQrRateLimiter,
+  ordersController.resolveQrForOrdering
+);
 publicRouter.get(
   '/restaurants/:slug/menu',
   publicMenuRateLimiter,
@@ -30,6 +42,17 @@ publicRouter.get(
   '/restaurants/:slug/menu/availability',
   publicMenuRateLimiter,
   getPublicRestaurantAvailability
+);
+publicRouter.post(
+  '/restaurants/:slug/orders',
+  publicOrderRateLimiter,
+  validateRequest({ body: createPublicOrderSchema }),
+  ordersController.createPublicOrder
+);
+publicRouter.get(
+  '/restaurants/:slug/orders/:orderAccessToken',
+  publicOrderRateLimiter,
+  ordersController.getPublicOrderByAccessToken
 );
 
 export { publicRouter };

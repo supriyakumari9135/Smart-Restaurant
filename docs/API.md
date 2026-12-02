@@ -160,6 +160,9 @@ Possible `database.status` values:
 - `GET /api/v1/public/restaurants/:slug/menu/categories` — Active published categories sorted by `displayOrder`
 - `GET /api/v1/public/restaurants/:slug/menu/items/:itemId` — Single published dish with active customization options
 - `GET /api/v1/public/restaurants/:slug/menu/availability` — Authoritative public-safe availability (`restaurantStatus`, `ordersPaused`, `busyMode`, `dineInEnabled`, `menuPublished`, `estimatedPreparationTime`, `canAcceptOrders`)
+- `GET /api/v1/public/restaurants/:slug/qr/:qrToken` — Resolve restaurant, table, active session validity, and ordering readiness (`publicQrRateLimiter`)
+- `POST /api/v1/public/restaurants/:slug/orders` — Validate QR/session/availability/addons, recompute minor-unit prices server-side, enforce idempotency (`idempotencyKey`), generate atomic `ORD-YYYY-0001`, store immutable snapshot, return `orderAccessToken` (`publicOrderRateLimiter`)
+- `GET /api/v1/public/restaurants/:slug/orders/:orderAccessToken` — Rate-limited customer tracking endpoint verifying hashed `orderAccessToken` in constant time (`publicOrderRateLimiter`)
 
 ---
 
@@ -170,3 +173,35 @@ Possible `database.status` values:
 - **Images**: `GET /images/signature`, `GET /images`, `POST /images/upload`, `DELETE /images/:imageId`
 - **Addon Groups & Options**: `GET/POST /addon-groups`, `GET/PUT/DELETE /addon-groups/:id`, `POST /addon-groups/:groupId/options`, `PUT/DELETE /addon-groups/:groupId/options/:optionId`
 - **Settings & Preview**: `GET/PUT /settings`, `PATCH /settings/restaurant-status`, `PATCH /settings/pause-orders`, `PATCH /settings/busy-mode`, `PATCH /settings/dine-in`, `GET /preview`
+
+---
+
+## 8. Phase 5 Order Creation & Tracking Contracts
+
+### Create Order Request (`POST /api/v1/public/restaurants/:slug/orders`)
+
+```json
+{
+  "qrToken": "<RAW_TABLE_QR_TOKEN>",
+  "idempotencyKey": "ord-f9d8420c-88ab-4520-9cd0-12a4a7b51110",
+  "customerName": "Aarav",
+  "customerPhone": "",
+  "specialInstructions": "Please serve all dishes together",
+  "items": [
+    {
+      "menuItemId": "66f100000000000000000101",
+      "quantity": 2,
+      "selectedAddons": [
+        { "addonGroupId": "66f100000000000000000201", "optionIds": ["66f100000000000000000301"] }
+      ],
+      "specialInstructions": "Less spicy"
+    }
+  ]
+}
+```
+
+### Idempotency & Security Rules
+- **No Frontend Price Trust**: Base prices, add-on prices, taxes, and service charges are queried from MongoDB and computed in integer minor units.
+- **Unique Idempotency**: Enforced atomically via `{ restaurantId: 1, idempotencyKey: 1 }` unique index + SHA-256 `requestFingerprint`. Identical retries replay the existing confirmation cleanly (`200 OK`); mismatched payloads reject with `409 IDEMPOTENCY_KEY_CONFLICT`.
+- **Immutable Order Snapshots**: `Order.items` preserves `itemName`, `basePrice`, `selectedAddons[]`, `unitPrice`, and `lineTotal` at purchase time so later menu price updates never affect historical orders.
+- **Socket.IO Rooms**: Customers subscribe to `public:order:<slug>:<orderAccessToken>` (validated server-side via SHA-256 hash before joining) to receive `customer:order-status-updated`.

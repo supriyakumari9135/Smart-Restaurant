@@ -159,6 +159,13 @@ export const updateRestaurantSettingsSchema = z.object({
       onTableStatusChange: z.boolean(),
     })
     .optional(),
+  billing: z
+    .object({
+      taxRatePercent: z.coerce.number().min(0).max(50).optional(),
+      serviceChargePercent: z.coerce.number().min(0).max(30).optional(),
+      requireCustomerInfo: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 export type UpdateRestaurantFullProfileInput = z.infer<

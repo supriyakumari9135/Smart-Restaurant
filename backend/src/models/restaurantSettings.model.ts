@@ -34,6 +34,11 @@ export interface IRestaurantSettings extends Document {
     onSessionClosure: boolean;
     onTableStatusChange: boolean;
   };
+  billing?: {
+    taxRatePercent?: number;
+    serviceChargePercent?: number;
+    requireCustomerInfo?: boolean;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -76,6 +81,11 @@ const restaurantSettingsSchema = new Schema<IRestaurantSettings>(
       onTableReservation: { type: Boolean, default: true },
       onSessionClosure: { type: Boolean, default: false },
       onTableStatusChange: { type: Boolean, default: true },
+    },
+    billing: {
+      taxRatePercent: { type: Number, min: 0, max: 50 },
+      serviceChargePercent: { type: Number, min: 0, max: 30 },
+      requireCustomerInfo: { type: Boolean, default: false },
     },
   },
   {

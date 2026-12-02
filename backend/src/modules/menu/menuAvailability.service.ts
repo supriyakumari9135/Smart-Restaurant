@@ -157,23 +157,44 @@ export function evaluateAvailabilityState(
 export const menuAvailabilityService = {
   async getOrCreateSettings(restaurantId: string): Promise<IMenuSettings> {
     const restObjectId = new mongoose.Types.ObjectId(restaurantId);
-    let settings = await MenuSettings.findOne({ restaurantId: restObjectId });
-    if (!settings) {
-      settings = await MenuSettings.create({
-        restaurantId: restObjectId,
-        restaurantStatus: 'OPEN',
-        ordersPaused: false,
-        busyMode: false,
-        dineInEnabled: true,
-        menuPublished: true,
-        defaultPreparationTime: 20,
-        busyModePrepAdjustment: 10,
-        customPrepAdjustment: 0,
-        respectOperatingHours: false,
-        showSoldOutItemsInPublicMenu: true,
-      });
+    try {
+      const settings = await MenuSettings.findOneAndUpdate(
+        { restaurantId: restObjectId },
+        {
+          $setOnInsert: {
+            restaurantId: restObjectId,
+            restaurantStatus: 'OPEN',
+            ordersPaused: false,
+            busyMode: false,
+            dineInEnabled: true,
+            menuPublished: true,
+            defaultPreparationTime: 20,
+            busyModePrepAdjustment: 10,
+            customPrepAdjustment: 0,
+            respectOperatingHours: false,
+            showSoldOutItemsInPublicMenu: true,
+          },
+        },
+        { upsert: true, new: true }
+      );
+      if (settings) {
+        return settings;
+      }
+    } catch (err: unknown) {
+      const code = (err as { code?: number })?.code;
+      if (code !== 11000) {
+        throw err;
+      }
     }
-    return settings;
+    const existing = await MenuSettings.findOne({ restaurantId: restObjectId });
+    if (!existing) {
+      throw new AppError(
+        'Failed to initialize menu settings',
+        HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        'MENU_SETTINGS_INIT_FAILED'
+      );
+    }
+    return existing;
   },
 
   async getAuthoritativeState(restaurantId: string): Promise<{

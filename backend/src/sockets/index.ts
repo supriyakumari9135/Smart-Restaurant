@@ -1,10 +1,16 @@
 import mongoose from 'mongoose';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { SOCKET_EVENTS } from '../constants/socketEvents';
+import { Order } from '../models/order.model';
 import { Restaurant } from '../models/restaurant.model';
 import { RestaurantMembership } from '../models/restaurantMembership.model';
 import { User } from '../models/user.model';
-import { buildPublicMenuRoom, buildRestaurantRoom } from '../services/realtime.service';
+import {
+  buildPublicMenuRoom,
+  buildPublicOrderRoom,
+  buildRestaurantRoom,
+} from '../services/realtime.service';
+import { hashToken, timingSafeEqualHex } from '../utils/crypto';
 import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 
@@ -121,6 +127,56 @@ export function registerSocketHandlers(io: SocketIOServer): void {
           const normalizedRoom = buildPublicMenuRoom(restaurant.slug);
           await socket.join(normalizedRoom);
           ack?.({ ok: true, room: normalizedRoom });
+          return;
+        }
+
+        if (roomName.startsWith('public:order:')) {
+          // Format expected: public:order:<restaurantSlug>:<rawOrderAccessToken>
+          const parts = roomName.split(':');
+          const slug = parts[2]?.trim().toLowerCase() ?? '';
+          const rawAccessToken = parts.slice(3).join(':').trim();
+
+          if (!slug || rawAccessToken.length < 16) {
+            ack?.({
+              ok: false,
+              code: 'ORDER_ROOM_FORBIDDEN',
+              message: 'Invalid order tracking credentials',
+            });
+            return;
+          }
+
+          const restaurant = await Restaurant.findOne({ slug, status: 'ACTIVE' })
+            .select('_id')
+            .lean();
+          if (!restaurant) {
+            ack?.({
+              ok: false,
+              code: 'ORDER_ROOM_FORBIDDEN',
+              message: 'Order tracking room unavailable',
+            });
+            return;
+          }
+
+          const tokenHash = hashToken(rawAccessToken);
+          const order = await Order.findOne({
+            restaurantId: restaurant._id,
+            orderAccessTokenHash: tokenHash,
+          })
+            .select('_id orderAccessTokenHash')
+            .lean();
+
+          if (!order || !timingSafeEqualHex(order.orderAccessTokenHash, tokenHash)) {
+            ack?.({
+              ok: false,
+              code: 'ORDER_ROOM_FORBIDDEN',
+              message: 'Not authorized to track this order',
+            });
+            return;
+          }
+
+          const safeInternalRoom = buildPublicOrderRoom(order.orderAccessTokenHash);
+          await socket.join(safeInternalRoom);
+          ack?.({ ok: true, room: `public:order:${slug}` });
           return;
         }
 
