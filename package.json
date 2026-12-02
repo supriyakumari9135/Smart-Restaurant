@@ -1,0 +1,21 @@
+{
+  "name": "smart-restaurant-os",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Restaurant OS — Multi-Tenant SaaS Digital Restaurant Operating Platform (Phase 1 Foundation)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "dev": "concurrently -n BACKEND,FRONTEND -c cyan,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "test": "npm --prefix backend run test && node -e \"console.log('Note: Frontend unit/e2e tests are not configured in Phase 1; backend Vitest suite passed.')\"",
+    "format": "prettier --write \"frontend/src/**/*.{ts,tsx,css}\" \"backend/src/**/*.ts\" \"backend/tests/**/*.ts\" \"docs/**/*.md\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.5.3"
+  }
+}

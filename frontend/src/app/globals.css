@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-background: var(--bg-primary);
+  --color-foreground: var(--text-primary);
+  --color-surface: var(--bg-secondary);
+  --color-muted: var(--text-secondary);
+  --color-border: var(--border-default);
+  --color-primary: var(--brand-primary);
+  --color-primary-bright: var(--brand-bright);
+  --color-purple: var(--accent-purple);
+  --color-pink: var(--accent-pink);
+  --color-orange: var(--accent-orange);
+  --color-yellow: var(--accent-yellow);
+  --color-green: var(--accent-green);
+  --color-red: var(--accent-red);
+}
+
+@layer base {
+  * {
+    border-color: var(--border-default);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.card-surface {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
+}
+
+.card-surface-hover {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.card-surface-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: #d1d5db;
+}

@@ -1,0 +1,19 @@
+export const USER_ROLES = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  OWNER: 'OWNER',
+  MANAGER: 'MANAGER',
+  WAITER: 'WAITER',
+  KITCHEN_STAFF: 'KITCHEN_STAFF',
+  CASHIER: 'CASHIER',
+  CUSTOMER: 'CUSTOMER',
+} as const;
+
+export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
+
+export const RESTAURANT_SCOPED_ROLES: readonly UserRole[] = [
+  USER_ROLES.OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.WAITER,
+  USER_ROLES.KITCHEN_STAFF,
+  USER_ROLES.CASHIER,
+] as const;
