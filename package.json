@@ -11,7 +11,7 @@
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
     "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
-    "test": "npm --prefix backend run test && node -e \"console.log('Note: Frontend unit/e2e tests are not configured in Phase 1; backend Vitest suite passed.')\"",
+    "test": "npm --prefix backend run test && node -e \"console.log('Note: Frontend automated unit/e2e tests are not configured yet; backend Vitest integration suite passed.')\"",
     "format": "prettier --write \"frontend/src/**/*.{ts,tsx,css}\" \"backend/src/**/*.ts\" \"backend/tests/**/*.ts\" \"docs/**/*.md\""
   },
   "devDependencies": {

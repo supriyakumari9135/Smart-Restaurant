@@ -1,127 +1,99 @@
 # Smart Restaurant OS
 
-**Smart Restaurant OS** is a production-oriented, multi-tenant SaaS Digital Restaurant Operating Platform. It unifies customer QR dining menus, restaurant owner analytics, Kitchen Display System (KDS) queues, table & QR orchestration, waiter workflows, billing, and super-admin platform governance.
+**Smart Restaurant OS** is a multi-tenant SaaS Digital Restaurant Operating Platform built as an independent Next.js App Router frontend and Express.js + TypeScript + MongoDB Atlas modular monolithic backend.
 
-> **Current Stage**: **Phase 1 — Project Foundation & Architecture**  
-> Focuses on modular architecture, reusable UI design system, preview screens, API client, Express + TypeScript backend, Mongoose Atlas connectivity, Socket.IO foundation, and developer tooling.
+- **Phase 1**: Monorepo foundation, pure-white colorful UI design system, reusable components, Express + Mongoose + Socket.IO baseline, and UI preview screens.
+- **Phase 2**: Authentication, rotating HttpOnly refresh cookies, CSRF protection, role-based access control (RBAC), multi-tenant `RestaurantMembership` data isolation, owner registration & email verification, 4-step restaurant onboarding wizard, staff invitation lifecycle, Super Admin governance, and audit logging.
+- **Phase 3**: Restaurant Profile & Operating Hours, Restaurant Settings (General, Dining, QR, Notifications), Dining Sections / Floors CRUD, Table Management (single & bulk creation, 8-status tracking, dining sessions open/close, reservations, activity timeline), Cryptographic QR Code Generation/Rotation/Download (PNG & SVG) with 3 print templates, and Rate-Limited Public QR Resolution (`/qr/[token]`).
+- **Phase 4**: Digital Menu Management & Availability System (`MenuCategory`, `MenuItem`, `AddonGroup`, `AddonOption`, `MenuSettings`, `MenuImage`), secure multipart image upload + Cloudinary/local fallback, item availability/sold-out/bestseller/publish flows, authoritative restaurant availability (OPEN/CLOSED, Pause Orders, Busy Mode, Dine-In), live customer menu preview (`/owner/menu/preview`), read-only Public Menu APIs, and Socket.IO tenant-isolated realtime updates.
 
 ---
 
 ## Technology Stack
 
-### Frontend (`frontend/`)
-- **Framework**: Next.js (App Router) + React + TypeScript (`strict: true`)
-- **Styling & UI**: Tailwind CSS + shadcn/ui primitives + Lucide React icons
-- **State & Data**: TanStack React Query, Zustand, Axios (`apiClient`)
-- **Forms & Validation**: React Hook Form + Zod
-
-### Backend (`backend/`)
-- **Runtime & Framework**: Node.js + Express.js + TypeScript (`strict: true`)
-- **Database**: MongoDB Atlas + Mongoose ODM
-- **Realtime**: Socket.IO (shared HTTP server)
-- **Security & Validation**: Helmet, CORS allowlist, `express-rate-limit`, Zod, JWT & `bcrypt` utilities
-
-### Tooling
-- ESLint (flat config), Prettier, Vitest + Supertest (backend integration tests), Concurrently, Git
-
----
-
-## Prerequisites
-
-- **Node.js**: `>= 20.x` (verified with `v24.22.1`)
-- **npm**: `>= 10.x` (verified with `11.19.1`)
-- **MongoDB Atlas** URI (optional during Phase 1 local UI/health testing; required for live DB connection and production)
-
----
-
-## Installation
-
-1. Clone the repository and enter the project directory:
-   ```bash
-   git clone https://github.com/supriyakumari9135/Smart-Restaurant.git
-   cd "smart restaurant"
-   ```
-
-2. Install dependencies for root, backend, and frontend:
-   ```bash
-   npm run install:all
-   ```
+- **Frontend (`frontend/`)**: Next.js 16 (App Router), React 19, TypeScript (`strict: true`), Tailwind CSS v4, shadcn/ui, Lucide React, TanStack React Query, Zustand, React Hook Form + Zod, Axios
+- **Backend (`backend/`)**: Node.js, Express.js 5, TypeScript (`strict: true`), MongoDB Atlas + Mongoose, Socket.IO, Zod, `jsonwebtoken`, `bcrypt`, `cookie-parser`, `nodemailer`, `helmet`, `express-rate-limit`
+- **Testing & Tooling**: Vitest + Supertest + `mongodb-memory-server` (Replica Set integration tests), ESLint, Prettier, Concurrently
 
 ---
 
 ## Environment Setup
 
-Copy the example environment templates before running locally or deploying:
+Copy example files before starting:
 
-### Backend (`backend/.env`)
 ```bash
-cp backend/.env.example backend/.env
+copy backend\.env.example backend\.env
+copy frontend\.env.example frontend\.env.local
 ```
-Variables in `backend/.env.example`:
-- `PORT=5000`
+
+### Backend Environment Variables (`backend/.env.example`)
 - `NODE_ENV=development`
-- `MONGODB_URI=` (MongoDB Atlas connection string)
-- `JWT_ACCESS_SECRET=` (required in production, min 32 chars)
-- `JWT_REFRESH_SECRET=` (required in production, min 32 chars)
-- `CLIENT_URL=` (comma-separated allowed origins, defaults to `http://localhost:3000` in development)
-- `CLOUDINARY_CLOUD_NAME=`
-- `CLOUDINARY_API_KEY=`
-- `CLOUDINARY_API_SECRET=`
+- `PORT=5000`
+- `MONGODB_URI=` (MongoDB Atlas connection URI; required in production)
+- `CLIENT_URL=http://localhost:3000`
+- `JWT_ACCESS_SECRET=`, `JWT_REFRESH_SECRET=`, `COOKIE_SECRET=` (required min 32 chars in production)
+- `JWT_ACCESS_EXPIRES_IN=15m`, `JWT_REFRESH_EXPIRES_IN=7d`
+- `EMAIL_PROVIDER=preview` (`preview` in dev/test, `smtp` in production with SMTP URL in `EMAIL_API_KEY`)
+- `EMAIL_FROM=no-reply@smartrestaurantos.local`
+- `EMAIL_VERIFICATION_URL=http://localhost:3000/verify-email`
+- `PASSWORD_RESET_URL=http://localhost:3000/reset-password`
+- `INVITATION_ACCEPT_URL=http://localhost:3000/accept-invitation`
+- `PUBLIC_QR_BASE_URL=http://localhost:3000` (Base URL encoded into generated table QR codes)
+- `CLOUDINARY_CLOUD_NAME=`, `CLOUDINARY_API_KEY=`, `CLOUDINARY_API_SECRET=` (Optional; falls back to SVG placeholder storage in local dev)
 
-### Frontend (`frontend/.env.local`)
-```bash
-cp frontend/.env.example frontend/.env.local
-```
-Variables in `frontend/.env.example`:
+### Frontend Environment Variables (`frontend/.env.example`)
 - `NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1`
 
-> Never expose backend secrets in `NEXT_PUBLIC_*` variables or commit `.env` files to Git.
-
 ---
 
-## Development Commands
+## Development & Verification Commands
 
-Run from the repository root:
-
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts backend (`http://localhost:5000`) and frontend (`http://localhost:3000`) concurrently |
-| `npm run dev:backend` | Starts only the Express TypeScript backend in watch mode |
-| `npm run dev:frontend` | Starts only the Next.js frontend dev server |
-| `npm run build` | Builds backend (`dist/`) and frontend (`.next/`) for production |
-| `npm run lint` | Runs ESLint across backend and frontend |
-| `npm run typecheck` | Runs strict TypeScript checks (`tsc --noEmit`) across backend and frontend |
-| `npm run test` | Runs backend Vitest + Supertest tests (frontend automated tests are not configured in Phase 1) |
-
----
-
-## Running Services Individually
-
-### Running Backend
 ```bash
+# Install dependencies (root, backend, frontend)
+npm run install:all
+
+# Start backend (:5000) and frontend (:3000) concurrently
+npm run dev
+
+# Provision an initial Super Admin (requires MONGODB_URI)
 cd backend
-npm run dev
-```
-Health check endpoint: `GET http://localhost:5000/api/v1/health`
+$env:SUPER_ADMIN_NAME="Platform Admin"
+$env:SUPER_ADMIN_EMAIL="admin@smartrestaurant.local"
+$env:SUPER_ADMIN_PASSWORD="StrongAdminPassword123!"
+npm run seed:super-admin
 
-### Running Frontend
-```bash
-cd frontend
-npm run dev
+# Full verification pipeline
+npm run typecheck
+npm run lint
+npm run test
+npm run build
 ```
-Preview routes:
-- `/` — Main Welcome / Landing Screen
-- `/login` — Login Page UI
-- `/dashboard` — Owner Dashboard UI Preview
-- `/kitchen` — Kitchen Display System (KDS) Preview
-- `/menu` — Customer QR Menu Preview
-- `/tables` — Table & QR Management Preview
+
+---
+
+## Key Frontend Routes
+
+- **Public Auth & Guest QR**: `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/accept-invitation`, `/select-restaurant`, `/unauthorized`, `/qr/[token]`
+- **Owner Onboarding Wizard**: `/onboarding/restaurant`, `/onboarding/location`, `/onboarding/business`, `/onboarding/review`
+- **Owner / Manager Area**: `/owner/dashboard`, `/owner/team`, `/owner/team/invitations`, `/owner/restaurant-profile`, `/owner/tables`, `/owner/tables/create`, `/owner/tables/[id]`, `/owner/dining-sections`, `/owner/qr-management`, `/owner/menu`, `/owner/menu/categories`, `/owner/menu/items`, `/owner/menu/addons`, `/owner/menu/settings`, `/owner/menu/preview`, `/owner/profile`, `/owner/settings`
+- **Staff & Kitchen Areas**: `/staff/dashboard`, `/staff/profile`, `/kitchen/dashboard`
+- **Super Admin Area**: `/super-admin/dashboard`, `/super-admin/restaurants`, `/super-admin/users`, `/super-admin/settings`
+- **Phase 1 UI Previews**: `/`, `/dashboard`, `/kitchen`, `/menu`, `/tables`
 
 ---
 
 ## Documentation
 
 - [System Architecture](docs/ARCHITECTURE.md)
-- [Database Architecture & Tenant Isolation](docs/DATABASE.md)
-- [API Conventions & Health Endpoint](docs/API.md)
-- [Development Standards](docs/DEVELOPMENT.md)
+- [Authentication Lifecycle](docs/AUTHENTICATION.md)
+- [Authorization & RBAC](docs/AUTHORIZATION.md)
+- [Multi-Tenant Isolation](docs/MULTI_TENANT.md)
+- [Security Architecture](docs/SECURITY.md)
+- [Database Architecture](docs/DATABASE.md)
+- [API Reference](docs/API.md)
+- [Menu Management](docs/MENU_MANAGEMENT.md)
+- [Food Item & Image Management](docs/FOOD_ITEM_MANAGEMENT.md)
+- [Add-on Customization System](docs/ADDON_SYSTEM.md)
+- [Menu Availability & Controls](docs/MENU_AVAILABILITY.md)
+- [Public Menu API & Realtime](docs/PUBLIC_MENU_API.md)
+- [Development Guide](docs/DEVELOPMENT.md)

@@ -1,15 +1,142 @@
+import mongoose from 'mongoose';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { SOCKET_EVENTS } from '../constants/socketEvents';
+import { Restaurant } from '../models/restaurant.model';
+import { RestaurantMembership } from '../models/restaurantMembership.model';
+import { User } from '../models/user.model';
+import { buildPublicMenuRoom, buildRestaurantRoom } from '../services/realtime.service';
+import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 
+interface SocketAuthContext {
+  userId: string;
+  restaurantId?: string;
+  isSuperAdmin: boolean;
+}
+
+interface RoomJoinAck {
+  (response: { ok: boolean; room?: string; code?: string; message?: string }): void;
+}
+
+async function resolveSocketAuth(socket: Socket): Promise<SocketAuthContext | null> {
+  const rawAuthToken =
+    typeof socket.handshake.auth?.token === 'string'
+      ? socket.handshake.auth.token
+      : typeof socket.handshake.headers.authorization === 'string' &&
+          socket.handshake.headers.authorization.startsWith('Bearer ')
+        ? socket.handshake.headers.authorization.slice(7).trim()
+        : null;
+
+  if (!rawAuthToken) {
+    return null;
+  }
+
+  const payload = verifyAccessToken(rawAuthToken);
+  const user = await User.findById(payload.sub);
+  if (!user || !user.emailVerified || user.accountStatus !== 'ACTIVE') {
+    throw new Error('INVALID_SOCKET_USER');
+  }
+
+  let restaurantId: string | undefined;
+  if (!user.isSuperAdmin && payload.restaurantId && mongoose.isValidObjectId(payload.restaurantId)) {
+    const membership = await RestaurantMembership.findOne({
+      userId: user._id,
+      restaurantId: new mongoose.Types.ObjectId(payload.restaurantId),
+      status: 'ACTIVE',
+    });
+    if (membership) {
+      restaurantId = membership.restaurantId.toString();
+    }
+  }
+
+  return {
+    userId: user._id.toString(),
+    restaurantId,
+    isSuperAdmin: user.isSuperAdmin,
+  };
+}
+
 export function registerSocketHandlers(io: SocketIOServer): void {
-  // Phase 2+ placeholder: attach authentication & tenant authorization middleware here
-  // io.use(socketAuthMiddleware);
+  io.use((socket, next) => {
+    void resolveSocketAuth(socket)
+      .then((authCtx) => {
+        if (authCtx) {
+          socket.data.auth = authCtx;
+        }
+        next();
+      })
+      .catch(() => {
+        next(new Error('UNAUTHORIZED_SOCKET'));
+      });
+  });
 
   io.on(SOCKET_EVENTS.CONNECTION, (socket: Socket) => {
+    const authCtx = socket.data.auth as SocketAuthContext | undefined;
+
+    if (authCtx?.restaurantId) {
+      void socket.join(buildRestaurantRoom(authCtx.restaurantId));
+    }
+
     logger.info('Socket client connected', {
       socketId: socket.id,
       transport: socket.conn.transport.name,
+      authenticated: Boolean(authCtx),
+    });
+
+    socket.on(
+      SOCKET_EVENTS.ROOM_JOIN,
+      async (payload: { room?: string } | string, ack?: RoomJoinAck) => {
+        const roomName = typeof payload === 'string' ? payload : String(payload?.room ?? '');
+
+        if (roomName.startsWith('restaurant:')) {
+          const targetRestaurantId = roomName.slice('restaurant:'.length).split(':')[0];
+          if (!authCtx?.restaurantId || authCtx.restaurantId !== targetRestaurantId) {
+            ack?.({
+              ok: false,
+              code: 'FORBIDDEN_ROOM',
+              message: 'Not authorized to join this restaurant room',
+            });
+            return;
+          }
+
+          await socket.join(roomName);
+          ack?.({ ok: true, room: roomName });
+          return;
+        }
+
+        if (roomName.startsWith('public:menu:')) {
+          const slug = roomName.slice('public:menu:'.length).trim().toLowerCase();
+          const restaurant = await Restaurant.findOne({ slug, status: 'ACTIVE' })
+            .select('_id slug')
+            .lean();
+          if (!restaurant) {
+            ack?.({
+              ok: false,
+              code: 'ROOM_NOT_FOUND',
+              message: 'Public restaurant room not found',
+            });
+            return;
+          }
+
+          const normalizedRoom = buildPublicMenuRoom(restaurant.slug);
+          await socket.join(normalizedRoom);
+          ack?.({ ok: true, room: normalizedRoom });
+          return;
+        }
+
+        ack?.({
+          ok: false,
+          code: 'INVALID_ROOM',
+          message: 'Unsupported socket room',
+        });
+      }
+    );
+
+    socket.on(SOCKET_EVENTS.ROOM_LEAVE, async (payload: { room?: string } | string) => {
+      const roomName = typeof payload === 'string' ? payload : String(payload?.room ?? '');
+      if (roomName) {
+        await socket.leave(roomName);
+      }
     });
 
     socket.on(SOCKET_EVENTS.DISCONNECT, (reason: string) => {

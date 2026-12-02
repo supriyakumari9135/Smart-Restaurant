@@ -1,0 +1,164 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { ShieldCheck, ShieldOff } from 'lucide-react';
+import * as React from 'react';
+import { ProtectedRoute } from '@/components/auth/protected-route';
+import { DataTable, DataTableColumn } from '@/components/common/data-table';
+import { ErrorState } from '@/components/common/error-state';
+import { LoadingState } from '@/components/common/loading-state';
+import { PageHeader } from '@/components/common/page-header';
+import { SearchBar } from '@/components/common/search-bar';
+import { StatusBadge } from '@/components/common/status-badge';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { PERMISSIONS } from '@/constants/permissions';
+import { useDebounce } from '@/hooks/use-debounce';
+import { extractApiErrorMessage } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-provider';
+import { AdminRestaurantItem, adminService } from '@/services/admin.service';
+
+export default function SuperAdminRestaurantsPage() {
+  const { user } = useAuth();
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState('');
+  const debouncedSearch = useDebounce(search, 300);
+
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['admin', 'restaurants', debouncedSearch],
+    queryFn: () => adminService.listRestaurants({ search: debouncedSearch || undefined }),
+    enabled: Boolean(user?.isSuperAdmin),
+  });
+
+  const handleStatusChange = async (
+    restaurantId: string,
+    status: 'ACTIVE' | 'SUSPENDED'
+  ) => {
+    setActionError(null);
+    try {
+      await adminService.updateRestaurantStatus(restaurantId, status);
+      await refetch();
+    } catch (err) {
+      setActionError(extractApiErrorMessage(err));
+    }
+  };
+
+  const columns: DataTableColumn<AdminRestaurantItem>[] = [
+    {
+      key: 'name',
+      header: 'Restaurant',
+      render: (row) => (
+        <div>
+          <p className="font-semibold text-[#111827]">{row.name}</p>
+          <p className="text-xs text-[#64748B]">
+            /{row.slug} • {row.restaurantType}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'owner',
+      header: 'Owner',
+      render: (row) => (
+        <div>
+          <p className="font-medium text-[#111827]">{row.owner?.name ?? '—'}</p>
+          <p className="text-xs text-[#64748B]">{row.owner?.email ?? row.email}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'plan',
+      header: 'Plan',
+      render: (row) => <Badge variant="purple">{row.subscription.plan}</Badge>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (row) => (
+        <StatusBadge
+          status={row.status === 'ACTIVE' ? 'available' : 'cancelled'}
+          label={row.status}
+        />
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Control',
+      align: 'right',
+      render: (row) =>
+        row.status === 'ACTIVE' ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-[#EF4444]"
+            onClick={() => void handleStatusChange(row.id, 'SUSPENDED')}
+          >
+            <ShieldOff className="h-3.5 w-3.5" />
+            Suspend
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-[#10B981]"
+            onClick={() => void handleStatusChange(row.id, 'ACTIVE')}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Reactivate
+          </Button>
+        ),
+    },
+  ];
+
+  return (
+    <ProtectedRoute
+      requireSuperAdmin
+      requireActiveRestaurant={false}
+      requiredPermissions={[PERMISSIONS.ADMIN_RESTAURANTS_READ]}
+    >
+      <div className="space-y-6">
+        <PageHeader
+          title="Registered Restaurants"
+          description="Inspect tenant workspaces, subscription tiers, and suspend or reactivate restaurant access."
+        />
+
+        {actionError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#EF4444]">
+            {actionError}
+          </div>
+        )}
+
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <SearchBar
+              value={search}
+              onChange={setSearch}
+              placeholder="Search restaurants by name, slug, or email..."
+              className="w-full sm:w-80"
+            />
+
+            {isLoading ? (
+              <LoadingState variant="skeleton" rows={4} />
+            ) : error ? (
+              <ErrorState
+                message={extractApiErrorMessage(error)}
+                onRetry={() => void refetch()}
+              />
+            ) : (
+              <DataTable
+                columns={columns}
+                data={data?.items ?? []}
+                rowKey={(row) => row.id}
+                emptyTitle="No restaurants registered yet"
+                emptyDescription="Restaurants appear here once owners complete onboarding."
+              />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </ProtectedRoute>
+  );
+}

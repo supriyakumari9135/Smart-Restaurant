@@ -53,3 +53,16 @@
   box-shadow: var(--shadow-card-hover);
   border-color: #d1d5db;
 }
+
+@media print {
+  html,
+  body {
+    background-color: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

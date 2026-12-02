@@ -14,27 +14,30 @@ Connection lifecycle includes:
 
 ---
 
-## 2. Planned Collections (Phase 2+)
+## 2. Implemented & Planned Collections
 
 | Collection | Scope | Primary Purpose |
 | :--- | :--- | :--- |
-| `restaurants` | Platform | Tenant root entity (slug, timezone, currency, subscription plan, active status) |
-| `users` | Platform / Tenant | Staff, owners, and super admins with hashed credentials (`bcrypt`) |
-| `roles` | Tenant / Platform | Fine-grained RBAC permissions matrix |
-| `tables` | Tenant (`restaurantId`) | Physical dining tables, zones, seat capacity, QR identifiers |
-| `tableSessions` | Tenant (`restaurantId`) | Active dining sessions initiated when guests scan a table QR |
-| `menuCategories` | Tenant (`restaurantId`) | Ordered menu groups (Starters, Mains, Drinks, Desserts) |
-| `menuItems` | Tenant (`restaurantId`) | Dishes, pricing, dietary flags (veg/non-veg/vegan), prep time, images |
-| `addons` | Tenant (`restaurantId`) | Modifiers, portion variants, and extra toppings linked to menu items |
-| `orders` | Tenant (`restaurantId`) | Order header, `tableId`, `tableSessionId`, status, totals |
-| `orderItems` | Tenant (`restaurantId`) | Individual line items, quantity, unit price snapshot, kitchen status |
-| `serviceRequests` | Tenant (`restaurantId`) | Waiter call requests (water, bill, assistance) |
-| `staffTasks` | Tenant (`restaurantId`) | Assigned floor tasks and completion tracking |
-| `payments` | Tenant (`restaurantId`) | Payment transactions, gateway references, payment method, status |
-| `reviews` | Tenant (`restaurantId`) | Customer ratings and dining feedback |
-| `notifications` | Tenant (`restaurantId`) | Persistent alerts for owners, kitchen, and waiters |
-| `wifiSettings` | Tenant (`restaurantId`) | Guest Wi-Fi SSID/password surfaced on customer table QR portals |
-| `restaurantSettings` | Tenant (`restaurantId`) | Tax rates, service charge, opening hours, receipt templates |
+| `restaurants` | Platform | Tenant root entity (slug, profile, address, businessInfo, operatingHours, branding, subscription) |
+| `restaurantSettings` | Tenant (`restaurantId`) | General, dining (capacity, reservations, QR readiness, expiry), QR print settings, notification prefs |
+| `users` | Platform | Platform-wide identity records (`passwordHash` excluded by default) |
+| `restaurantMemberships` | Tenant (`restaurantId`) | User-to-restaurant link, role (`OWNER`, `MANAGER`, `KITCHEN`, `WAITER`), custom permissions |
+| `refreshTokens` | User / Tenant | Hashed rotating refresh tokens and family reuse-detection state |
+| `staffInvitations` | Tenant (`restaurantId`) | Hashed single-use staff invite records |
+| `auditLogs` | Platform / Tenant | Security & operational audit trail |
+| `diningSections` | Tenant (`restaurantId`) | Dining floor zones with unique normalized names per restaurant |
+| `tables` | Tenant (`restaurantId`) | Physical dining tables, seat capacity, 8-state status, hashed `qrToken`, encrypted `qrTokenCiphertext`, `qrVersion` |
+| `tableSessions` | Tenant (`restaurantId`) | Active/closed/expired dining sessions initiated for seated guests |
+| `reservations` | Tenant (`restaurantId`) | Scheduled table reservations with party size, timestamp, and lifecycle status |
+| `tableActivityLogs` | Tenant (`restaurantId`) | Per-table operational audit history (status changes, sessions, QR rotation) |
+| `menuCategories` | Tenant (`restaurantId`) | Category hierarchy with unique `{ restaurantId, slug }`, ordering, active/published flags |
+| `menuItems` | Tenant (`restaurantId`) | Dishes, numeric prices, veg/non-veg/egg type, prep time, images, addon refs, availability audit |
+| `addonGroups` | Tenant (`restaurantId`) | Reusable SINGLE/MULTIPLE customization groups with min/max selection validation |
+| `addonOptions` | Tenant (`restaurantId`) | Group-owned modifier options with non-negative pricing and availability toggles |
+| `menuSettings` | Tenant (`restaurantId`) | Restaurant OPEN/CLOSED, pause orders, busy mode prep buffer, dine-in, menu publish flags |
+| `menuImages` | Tenant (`restaurantId`) | Tenant-tracked food/category image metadata preventing cross-tenant asset deletion |
+| `orders` | Tenant (`restaurantId`) | Planned Phase 5+: Order header, `tableId`, `tableSessionId`, status, totals |
+| `payments` | Tenant (`restaurantId`) | Planned Future: Payment transactions, gateway references, payment method |
 
 ---
 

@@ -102,16 +102,71 @@ Possible `database.status` values:
 
 | Prefix | Module | Responsibility |
 | :--- | :--- | :--- |
-| `/api/v1/auth` | `auth` | Login, token refresh, logout, password reset |
-| `/api/v1/users` | `users` | Profile and account operations |
-| `/api/v1/restaurants` | `restaurants` | Tenant registration and settings |
-| `/api/v1/tables` | `tables` | Tables, zones, and QR token issuance |
-| `/api/v1/menu` | `menu` | Categories, dishes, addons |
-| `/api/v1/orders` | `orders` | Order creation and status updates |
-| `/api/v1/kitchen` | `kitchen` | KDS ticket workflows |
-| `/api/v1/staff` | `staff` | Waiter tasks and service requests |
-| `/api/v1/billing` | `billing` | Bills, splits, tax breakdown |
-| `/api/v1/payments` | `payments` | Payment intents and webhooks |
-| `/api/v1/analytics` | `analytics` | Sales & operational metrics |
-| `/api/v1/reviews` | `reviews` | Customer ratings and feedback |
-| `/api/v1/notifications` | `notifications` | Notification feed and read state |
+| `/api/v1/health` | `health` | Service & MongoDB connection check (Phase 1) |
+| `/api/v1/auth` | `auth` | Registration, login, rotating refresh cookies, email verification, password reset (Phase 2) |
+| `/api/v1/users` | `users` | User profile, staff team roster, invitations, roles (Phase 2) |
+| `/api/v1/admin` | `admin` | Super Admin tenant & user governance (Phase 2) |
+| `/api/v1/restaurants` | `restaurants` | Tenant profile, operating hours, branding media upload, settings (Phase 3) |
+| `/api/v1/dining-sections` | `dining-sections` | Floor & dining zone CRUD with table reassignment on delete (Phase 3) |
+| `/api/v1/tables` | `tables` | Tables CRUD, bulk creation, sessions, reservations, activity history, QR export & rotation (Phase 3) |
+| `/api/v1/menu` | `menu` | Categories, food items, images, add-on groups/options, availability settings & preview (Phase 4) |
+| `/api/v1/public` | `public` | Rate-limited public QR lookup & read-only restaurant menu APIs (Phase 3-4) |
+| `/api/v1/orders` | `orders` | Planned Phase 5+: Order creation and status updates |
+| `/api/v1/kitchen` | `kitchen` | Planned Future: KDS ticket workflows |
+| `/api/v1/staff` | `staff` | Planned Future: Waiter tasks and service requests |
+| `/api/v1/billing` | `billing` | Planned Future: Bills, splits, tax breakdown |
+| `/api/v1/payments` | `payments` | Planned Future: Payment intents and webhooks |
+| `/api/v1/analytics` | `analytics` | Planned Future: Sales & operational metrics |
+
+---
+
+## 6. Phase 3 Endpoints
+
+### Restaurants (`/api/v1/restaurants`)
+- `GET /api/v1/restaurants/profile` — Fetch active restaurant full profile (`restaurant:read`)
+- `PATCH /api/v1/restaurants/profile` — Update basic info, address, business info, operating hours, and branding (`restaurant:update`)
+- `POST /api/v1/restaurants/branding/media` — Upload logo or cover image via Cloudinary or local SVG placeholder fallback (`restaurant:update`)
+- `GET /api/v1/restaurants/settings` — Fetch restaurant general, dining, QR, and notification settings (`restaurant:read`)
+- `PATCH /api/v1/restaurants/settings` — Update restaurant settings (`restaurant:settings:update`)
+
+### Dining Sections (`/api/v1/dining-sections`)
+- `GET /api/v1/dining-sections` — List dining sections with total and active table counts (`sections:read`)
+- `POST /api/v1/dining-sections` — Create a dining section (`sections:manage`)
+- `PATCH /api/v1/dining-sections/:id` — Update dining section properties or active toggle (`sections:manage`)
+- `DELETE /api/v1/dining-sections/:id` — Delete section (optional `?reassignSectionId=<id>` when active tables exist) (`sections:manage`)
+
+### Tables, Sessions, Reservations & QR (`/api/v1/tables`)
+- `GET /api/v1/tables` — List restaurant tables with search, floor, section, status, active filters (`tables:read`)
+- `GET /api/v1/tables/floors` — Floor-level summary counts (`tables:read`)
+- `POST /api/v1/tables` — Create single table with automatic QR issuance (`tables:create`)
+- `POST /api/v1/tables/bulk` — Bulk create numbered tables without overwriting existing numbers (`tables:create`)
+- `GET /api/v1/tables/sessions/active` — List active dining sessions (`tables:read`)
+- `GET /api/v1/tables/reservations` — List paginated reservations (`tables:read`)
+- `PATCH /api/v1/tables/reservations/:reservationId/status` — Transition reservation status (`reservations:manage`)
+- `GET /api/v1/tables/qr` — List tables with QR preview DataURLs & URLs (`qr:manage`)
+- `GET /api/v1/tables/:id` — Get table details, active session, upcoming reservations, and activity history (`tables:read`)
+- `PATCH /api/v1/tables/:id` — Update table configuration (`tables:update`)
+- `PATCH /api/v1/tables/:id/status` — Update table status across 8 states (`tables:update`)
+- `DELETE /api/v1/tables/:id` — Delete unused table or safely deactivate table with history (`tables:delete`)
+- `POST /api/v1/tables/:id/sessions/open` — Open dining session (`sessions:manage`)
+- `POST /api/v1/tables/:id/sessions/:sessionId/close` — Close dining session and transition table to `CLEANING` or `AVAILABLE` (`sessions:manage`)
+- `POST /api/v1/tables/:id/reservations` — Create reservation for table (`reservations:manage`)
+- `GET /api/v1/tables/:id/qr/download?format=png|svg` — Download QR image binary (`qr:manage`)
+- `POST /api/v1/tables/:id/qr/regenerate` — Rotate QR token, increment `qrVersion`, invalidate old token (`qr:manage`)
+
+### Public Guest QR & Public Menu (`/api/v1/public`)
+- `GET /api/v1/public/qr/:token` — Rate-limited unauthenticated endpoint returning only public-safe restaurant branding, address, table number/capacity/floor, and QR readiness flags (`404` if invalid, rotated, or inactive)
+- `GET /api/v1/public/restaurants/:slug/menu` — Rate-limited read-only public menu (supports `categoryId`, `search`, `dietaryType`, `page`, `limit`)
+- `GET /api/v1/public/restaurants/:slug/menu/categories` — Active published categories sorted by `displayOrder`
+- `GET /api/v1/public/restaurants/:slug/menu/items/:itemId` — Single published dish with active customization options
+- `GET /api/v1/public/restaurants/:slug/menu/availability` — Authoritative public-safe availability (`restaurantStatus`, `ordersPaused`, `busyMode`, `dineInEnabled`, `menuPublished`, `estimatedPreparationTime`, `canAcceptOrders`)
+
+---
+
+## 7. Phase 4 Menu Endpoints (`/api/v1/menu`)
+
+- **Categories**: `GET/POST /categories`, `GET/PUT/DELETE /categories/:id`, `PATCH /categories/:id/status`, `PATCH /categories/reorder`
+- **Food Items**: `GET/POST /items`, `GET/PUT/DELETE /items/:id`, `POST /items/:id/duplicate`, `PATCH /items/:id/availability`, `PATCH /items/:id/publish`, `PATCH /items/:id/featured`, `PATCH /items/:id/bestseller`
+- **Images**: `GET /images/signature`, `GET /images`, `POST /images/upload`, `DELETE /images/:imageId`
+- **Addon Groups & Options**: `GET/POST /addon-groups`, `GET/PUT/DELETE /addon-groups/:id`, `POST /addon-groups/:groupId/options`, `PUT/DELETE /addon-groups/:groupId/options/:optionId`
+- **Settings & Preview**: `GET/PUT /settings`, `PATCH /settings/restaurant-status`, `PATCH /settings/pause-orders`, `PATCH /settings/busy-mode`, `PATCH /settings/dine-in`, `GET /preview`

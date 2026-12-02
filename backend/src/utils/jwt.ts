@@ -2,16 +2,26 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env';
 import { UserRole } from '../constants/roles';
 
-export interface AuthTokenPayload {
+export interface AccessTokenPayload {
   sub: string;
-  restaurantId?: string;
   role: UserRole;
-  tokenType: 'access' | 'refresh';
+  isSuperAdmin?: boolean;
+  restaurantId?: string;
+  membershipId?: string;
+  tokenType: 'access';
+}
+
+export interface RefreshTokenPayload {
+  sub: string;
+  familyId: string;
+  jti: string;
+  activeRestaurantId?: string;
+  tokenType: 'refresh';
 }
 
 export function signAccessToken(
-  payload: Omit<AuthTokenPayload, 'tokenType'>,
-  expiresIn: SignOptions['expiresIn'] = '15m'
+  payload: Omit<AccessTokenPayload, 'tokenType'>,
+  expiresIn: SignOptions['expiresIn'] = env.JWT_ACCESS_EXPIRES_IN as SignOptions['expiresIn']
 ): string {
   return jwt.sign({ ...payload, tokenType: 'access' }, env.JWT_ACCESS_SECRET, {
     expiresIn,
@@ -19,18 +29,42 @@ export function signAccessToken(
 }
 
 export function signRefreshToken(
-  payload: Omit<AuthTokenPayload, 'tokenType'>,
-  expiresIn: SignOptions['expiresIn'] = '7d'
+  payload: Omit<RefreshTokenPayload, 'tokenType'>,
+  expiresIn: SignOptions['expiresIn'] = env.JWT_REFRESH_EXPIRES_IN as SignOptions['expiresIn']
 ): string {
   return jwt.sign({ ...payload, tokenType: 'refresh' }, env.JWT_REFRESH_SECRET, {
     expiresIn,
   });
 }
 
-export function verifyAccessToken(token: string): AuthTokenPayload {
-  return jwt.verify(token, env.JWT_ACCESS_SECRET) as AuthTokenPayload;
+export function verifyAccessToken(token: string): AccessTokenPayload {
+  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload;
+  if (decoded.tokenType !== 'access') {
+    throw new Error('Invalid access token type');
+  }
+  return decoded;
 }
 
-export function verifyRefreshToken(token: string): AuthTokenPayload {
-  return jwt.verify(token, env.JWT_REFRESH_SECRET) as AuthTokenPayload;
+export function verifyRefreshToken(token: string): RefreshTokenPayload {
+  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET) as RefreshTokenPayload;
+  if (decoded.tokenType !== 'refresh') {
+    throw new Error('Invalid refresh token type');
+  }
+  return decoded;
+}
+
+export function parseDurationToMs(duration: string, fallbackMs: number): number {
+  const match = /^(\d+)([smhd])$/i.exec(duration.trim());
+  if (!match) {
+    return fallbackMs;
+  }
+  const value = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const multipliers: Record<string, number> = {
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+  };
+  return value * (multipliers[unit] ?? 1000);
 }

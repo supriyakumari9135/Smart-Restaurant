@@ -1,16 +1,25 @@
-/**
- * Planned MongoDB Atlas collection names for Phase 2+ modules.
- * Every restaurant-owned collection must enforce restaurantId isolation.
- */
 export const COLLECTIONS = {
   RESTAURANTS: 'restaurants',
   USERS: 'users',
-  ROLES: 'roles',
+  RESTAURANT_MEMBERSHIPS: 'restaurantMemberships',
+  REFRESH_SESSIONS: 'refreshSessions',
+  EMAIL_VERIFICATION_TOKENS: 'emailVerificationTokens',
+  PASSWORD_RESET_TOKENS: 'passwordResetTokens',
+  RESTAURANT_INVITATIONS: 'restaurantInvitations',
+  AUDIT_LOGS: 'auditLogs',
+  DINING_SECTIONS: 'diningSections',
   TABLES: 'tables',
   TABLE_SESSIONS: 'tableSessions',
+  RESERVATIONS: 'reservations',
+  TABLE_ACTIVITY_LOGS: 'tableActivityLogs',
+  RESTAURANT_SETTINGS: 'restaurantSettings',
+  ROLES: 'roles',
   MENU_CATEGORIES: 'menuCategories',
   MENU_ITEMS: 'menuItems',
-  ADDONS: 'addons',
+  ADDON_GROUPS: 'addonGroups',
+  ADDON_OPTIONS: 'addonOptions',
+  MENU_SETTINGS: 'menuSettings',
+  MENU_IMAGES: 'menuImages',
   ORDERS: 'orders',
   ORDER_ITEMS: 'orderItems',
   SERVICE_REQUESTS: 'serviceRequests',
@@ -19,7 +28,6 @@ export const COLLECTIONS = {
   REVIEWS: 'reviews',
   NOTIFICATIONS: 'notifications',
   WIFI_SETTINGS: 'wifiSettings',
-  RESTAURANT_SETTINGS: 'restaurantSettings',
 } as const;
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];

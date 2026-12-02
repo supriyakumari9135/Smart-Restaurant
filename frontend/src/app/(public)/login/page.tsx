@@ -1,30 +1,27 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { APP_ROUTES } from '@/constants/routes';
+import { extractApiErrorMessage } from '@/lib/api-client';
+import { resolvePostAuthRoute, useAuth } from '@/lib/auth-provider';
 import { LoginFormValues, loginFormSchema } from '@/lib/validators';
+import { authService } from '@/services/auth.service';
 
 export default function LoginPage() {
+  const router = useRouter();
+  const { setSession, sessionExpired } = useAuth();
   const [showPassword, setShowPassword] = React.useState(false);
-  const [submittedEmail, setSubmittedEmail] = React.useState<string | null>(null);
-  const [forgotModalOpen, setForgotModalOpen] = React.useState(false);
+  const [serverError, setServerError] = React.useState<string | null>(null);
 
   const {
     register,
@@ -39,23 +36,33 @@ export default function LoginPage() {
     },
   });
 
-  const onSubmit = (values: LoginFormValues) => {
-    setSubmittedEmail(values.email);
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
+    try {
+      const session = await authService.login({
+        email: values.email,
+        password: values.password,
+      });
+      setSession(session);
+      router.push(resolvePostAuthRoute(session));
+    } catch (error) {
+      setServerError(extractApiErrorMessage(error));
+    }
   };
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#F8FAFC] px-4 py-10 sm:px-6">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-[0_18px_45px_-15px_rgba(17,24,39,0.08)] md:grid-cols-12">
-        {/* Left Visual Welcome Panel */}
+        {/* Left Welcome Illustration Panel */}
         <div className="flex flex-col justify-between border-b border-[#E5E7EB] bg-white p-6 sm:p-8 md:col-span-5 md:border-b-0 md:border-r">
           <div className="space-y-4">
-            <Badge variant="purple">Multi-Tenant Portal</Badge>
+            <Badge variant="purple">Multi-Tenant SaaS</Badge>
             <h1 className="text-2xl font-bold tracking-tight text-[#111827]">
               Welcome back to Smart Restaurant OS
             </h1>
             <p className="text-sm leading-relaxed text-[#64748B]">
-              Sign in to manage menus, kitchen tickets, table QR sessions, and live venue
-              analytics.
+              Sign in with your verified owner, manager, kitchen, waiter, or platform admin
+              credentials.
             </p>
           </div>
 
@@ -70,43 +77,34 @@ export default function LoginPage() {
             />
           </div>
 
-          <div className="space-y-2 text-xs text-[#64748B]">
-            <p className="font-semibold text-[#111827]">Phase 1 UI Foundation</p>
+          <div className="space-y-1.5 text-xs text-[#64748B]">
+            <p className="font-semibold text-[#111827]">HttpOnly Session Security</p>
             <p>
-              Form validation powered by React Hook Form + Zod. JWT authentication activates in
-              Phase 2.
+              Protected with rotating refresh cookies, CSRF tokens, and database-enforced tenant
+              isolation.
             </p>
           </div>
         </div>
 
-        {/* Right Login Form Panel */}
+        {/* Right Form Panel */}
         <div className="p-6 sm:p-10 md:col-span-7">
           <div className="mb-6 flex items-center justify-between">
-            <BrandLogo subtitle="Staff & Owner Sign In" />
+            <BrandLogo subtitle="Workspace Sign In" />
           </div>
 
-          {submittedEmail && (
-            <Card className="mb-6 border-emerald-200 bg-emerald-50/50 shadow-none">
-              <CardContent className="flex items-start gap-3 p-4">
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#10B981]" />
-                <div className="space-y-1.5 text-xs">
-                  <p className="font-semibold text-[#111827]">
-                    Validation passed for {submittedEmail}
-                  </p>
-                  <p className="text-[#64748B]">
-                    Authentication endpoints are scheduled for Phase 2. Explore the Owner Dashboard
-                    preview now:
-                  </p>
-                  <Link
-                    href={APP_ROUTES.OWNER_DASHBOARD}
-                    className="inline-flex items-center gap-1 font-semibold text-[#2563EB] hover:underline"
-                  >
-                    Continue to Owner Dashboard
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </CardContent>
-            </Card>
+          {sessionExpired && !serverError && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-yellow-50 px-4 py-3 text-xs font-medium text-amber-800">
+              Your session expired. Please sign in again to continue.
+            </div>
+          )}
+
+          {serverError && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-[#EF4444]"
+            >
+              {serverError}
+            </div>
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
@@ -136,13 +134,12 @@ export default function LoginPage() {
                 <label htmlFor="password" className="block text-xs font-semibold text-[#111827]">
                   Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setForgotModalOpen(true)}
+                <Link
+                  href={APP_ROUTES.FORGOT_PASSWORD}
                   className="text-xs font-semibold text-[#2563EB] hover:underline"
                 >
                   Forgot password?
-                </button>
+                </Link>
               </div>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" />
@@ -176,7 +173,7 @@ export default function LoginPage() {
                   className="h-4 w-4 rounded border-[#E5E7EB] text-[#2563EB] focus:ring-[#2563EB]/30"
                   {...register('rememberMe')}
                 />
-                Remember this device for 30 days
+                Keep session active via secure refresh cookie
               </label>
             </div>
 
@@ -187,35 +184,22 @@ export default function LoginPage() {
               disabled={isSubmitting}
               className="w-full"
             >
-              Sign In to Workspace
+              {isSubmitting ? 'Signing in...' : 'Sign In to Workspace'}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </form>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-5 text-xs text-[#64748B]">
-            <span>Want to inspect the UI previews first?</span>
+            <span>New restaurant owner?</span>
             <Link
-              href={APP_ROUTES.OWNER_DASHBOARD}
+              href={APP_ROUTES.REGISTER}
               className="font-semibold text-[#2563EB] hover:underline"
             >
-              Open Owner Dashboard Preview →
+              Create Restaurant Owner Account →
             </Link>
           </div>
         </div>
       </div>
-
-      <Dialog open={forgotModalOpen} onOpenChange={setForgotModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Password Recovery (Phase 2)</DialogTitle>
-            <DialogDescription>
-              Self-service password reset emails and token rotation will be wired into the backend
-              auth module in Phase 2. For Phase 1, you can validate the login form directly and
-              preview all workspace panels.
-            </DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

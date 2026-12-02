@@ -28,6 +28,7 @@ const envSchema = z
         )
         .optional()
     ),
+    CLIENT_URL: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
     JWT_ACCESS_SECRET: z.preprocess(
       emptyStringToUndefined,
       z.string().min(16, 'JWT_ACCESS_SECRET must be at least 16 characters').optional()
@@ -36,9 +37,34 @@ const envSchema = z
       emptyStringToUndefined,
       z.string().min(16, 'JWT_REFRESH_SECRET must be at least 16 characters').optional()
     ),
-    CLIENT_URL: z.preprocess(
+    JWT_ACCESS_EXPIRES_IN: z.preprocess(emptyStringToUndefined, z.string().trim().default('15m')),
+    JWT_REFRESH_EXPIRES_IN: z.preprocess(emptyStringToUndefined, z.string().trim().default('7d')),
+    COOKIE_SECRET: z.preprocess(
       emptyStringToUndefined,
-      z.string().trim().optional()
+      z.string().min(16, 'COOKIE_SECRET must be at least 16 characters').optional()
+    ),
+    EMAIL_PROVIDER: z
+      .preprocess(emptyStringToUndefined, z.enum(['preview', 'smtp', 'disabled']).default('preview')),
+    EMAIL_FROM: z.preprocess(
+      emptyStringToUndefined,
+      z.string().trim().default('no-reply@smartrestaurantos.local')
+    ),
+    EMAIL_API_KEY: optionalNonEmptyString,
+    EMAIL_VERIFICATION_URL: z.preprocess(
+      emptyStringToUndefined,
+      z.string().url().default('http://localhost:3000/verify-email')
+    ),
+    PASSWORD_RESET_URL: z.preprocess(
+      emptyStringToUndefined,
+      z.string().url().default('http://localhost:3000/reset-password')
+    ),
+    INVITATION_ACCEPT_URL: z.preprocess(
+      emptyStringToUndefined,
+      z.string().url().default('http://localhost:3000/accept-invitation')
+    ),
+    PUBLIC_QR_BASE_URL: z.preprocess(
+      emptyStringToUndefined,
+      z.string().url().default('http://localhost:3000')
     ),
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
     CLOUDINARY_API_KEY: optionalNonEmptyString,
@@ -67,6 +93,13 @@ const envSchema = z
           message: 'JWT_REFRESH_SECRET (min 32 chars) is required in production',
         });
       }
+      if (!data.COOKIE_SECRET || data.COOKIE_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['COOKIE_SECRET'],
+          message: 'COOKIE_SECRET (min 32 chars) is required in production',
+        });
+      }
       if (!data.CLIENT_URL) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -81,6 +114,14 @@ const envSchema = z
         .map((item) => item.trim())
         .filter(Boolean);
       for (const origin of origins) {
+        if (origin === '*') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['CLIENT_URL'],
+            message: 'Wildcard "*" is not permitted in CLIENT_URL when credentials are enabled',
+          });
+          continue;
+        }
         try {
           const parsed = new URL(origin);
           if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -108,12 +149,11 @@ if (!parsed.success) {
 
 const rawEnv = parsed.data;
 
-// Ephemeral runtime fallback only in non-production when env secrets are unset,
-// avoiding hardcoded credentials in source control while keeping local dev functional.
 const runtimeDevAccessSecret =
   rawEnv.JWT_ACCESS_SECRET ?? crypto.randomBytes(32).toString('hex');
 const runtimeDevRefreshSecret =
   rawEnv.JWT_REFRESH_SECRET ?? crypto.randomBytes(32).toString('hex');
+const runtimeDevCookieSecret = rawEnv.COOKIE_SECRET ?? crypto.randomBytes(32).toString('hex');
 
 const clientOrigins = (rawEnv.CLIENT_URL ?? 'http://localhost:3000')
   .split(',')
@@ -126,9 +166,21 @@ export const env = {
   MONGODB_URI: rawEnv.MONGODB_URI,
   JWT_ACCESS_SECRET: runtimeDevAccessSecret,
   JWT_REFRESH_SECRET: runtimeDevRefreshSecret,
+  JWT_ACCESS_EXPIRES_IN: rawEnv.JWT_ACCESS_EXPIRES_IN,
+  JWT_REFRESH_EXPIRES_IN: rawEnv.JWT_REFRESH_EXPIRES_IN,
+  COOKIE_SECRET: runtimeDevCookieSecret,
   HAS_EXPLICIT_JWT_SECRETS: Boolean(rawEnv.JWT_ACCESS_SECRET && rawEnv.JWT_REFRESH_SECRET),
   CLIENT_URL: rawEnv.CLIENT_URL ?? 'http://localhost:3000',
   CLIENT_ORIGINS: clientOrigins,
+  EMAIL: {
+    PROVIDER: rawEnv.EMAIL_PROVIDER,
+    FROM: rawEnv.EMAIL_FROM,
+    API_KEY: rawEnv.EMAIL_API_KEY,
+    VERIFICATION_URL: rawEnv.EMAIL_VERIFICATION_URL,
+    PASSWORD_RESET_URL: rawEnv.PASSWORD_RESET_URL,
+    INVITATION_ACCEPT_URL: rawEnv.INVITATION_ACCEPT_URL,
+  },
+  PUBLIC_QR_BASE_URL: rawEnv.PUBLIC_QR_BASE_URL.replace(/\/+$/, ''),
   CLOUDINARY: {
     CLOUD_NAME: rawEnv.CLOUDINARY_CLOUD_NAME,
     API_KEY: rawEnv.CLOUDINARY_API_KEY,

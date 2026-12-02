@@ -14,8 +14,9 @@
   - `src/components/ui/` — Primitive UI elements (Button, Card, Badge, Input, Dialog, Dropdown).
   - `src/components/common/` — Reusable cross-domain components (SearchBar, DataTable, PageHeader, StatusBadge, EmptyState, LoadingState, ErrorState).
   - `src/components/layouts/` — Responsive panel shells.
-  - `src/features/<domain>/` — Domain-specific UI components, feature hooks, and feature types.
-- **API Calls**: Always go through `src/lib/api-client.ts` and `src/services/*.service.ts` wrapped in TanStack React Query hooks. Never hardcode API URLs inside UI components.
+  - `src/features/<domain>/` — Domain-specific UI components, feature hooks, and feature types (`menu/`, `tables/`, `auth/`).
+- **API & Realtime Calls**: Always go through `src/lib/api-client.ts`, `src/services/*.service.ts`, and Socket.IO sync hooks (`src/hooks/use-menu-socket.ts`) wrapped in TanStack React Query. Never hardcode API URLs inside UI components.
+- **Image Uploads**: Use `FoodImageUploader` + `FoodImageGallery` backed by multipart `POST /api/v1/menu/images/upload` with magic-byte validation on the backend.
 - **Design System**: Pure white `#FFFFFF` primary backgrounds, `#F8FAFC` secondary surfaces, `#111827` primary text, `#64748B` secondary text, `#E5E7EB` borders, and vibrant semantic card accents (`#2563EB`, `#8B5CF6`, `#EC4899`, `#F97316`, `#FACC15`, `#10B981`, `#EF4444`).
 
 ### Backend Conventions

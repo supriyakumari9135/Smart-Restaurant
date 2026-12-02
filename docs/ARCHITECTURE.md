@@ -37,20 +37,23 @@ Instead of premature microservices, Phase 1 establishes a **modular monolith** u
 
 ```
 modules/
-  health/         # Implemented in Phase 1 (GET /api/v1/health)
-  auth/           # Future: JWT login, refresh tokens, session rotation
-  users/          # Future: User accounts and profile management
-  restaurants/    # Future: Tenant onboarding, branding, settings
-  tables/         # Future: Floor plans, QR codes, table sessions
-  menu/           # Future: Categories, items, addons, availability
-  orders/         # Future: Cart-to-order lifecycle & status state machine
-  kitchen/        # Future: KDS station queues & preparation timers
-  staff/          # Future: Waiter assignments & service requests
-  billing/        # Future: Check splitting, tax/discounts, invoices
-  payments/       # Future: Gateway webhooks & payment reconciliation
-  analytics/      # Future: Revenue, dish velocity, peak hour metrics
-  reviews/        # Future: Post-dining ratings & feedback
-  notifications/  # Future: In-app, push, and socket notifications
+  health/          # Phase 1: Health check (GET /api/v1/health)
+  auth/            # Phase 2: JWT login, refresh token rotation, email verification, password reset
+  users/           # Phase 2: User accounts, restaurant team & invitations
+  admin/           # Phase 2: Super Admin platform governance
+  restaurants/     # Phase 3: Tenant profile, operating hours, branding media, settings
+  dining-sections/ # Phase 3: Dining zones / floors management & table counts
+  tables/          # Phase 3: Dining tables, bulk creation, sessions, reservations, QR issuance
+  public/          # Phase 3-4: Rate-limited public QR resolution & public read-only menu APIs
+  menu/            # Phase 4: Categories, food items, images, addon groups/options, availability & preview
+  orders/          # Future: Cart-to-order lifecycle & status state machine
+  kitchen/         # Future: KDS station queues & preparation timers
+  staff/           # Future: Waiter assignments & service requests
+  billing/         # Future: Check splitting, tax/discounts, invoices
+  payments/        # Future: Gateway webhooks & payment reconciliation
+  analytics/       # Future: Revenue, dish velocity, peak hour metrics
+  reviews/         # Future: Post-dining ratings & feedback
+  notifications/   # Future: In-app, push, and socket notifications
 ```
 
 Each module will strictly encapsulate:
