@@ -8,21 +8,35 @@ import {
 import { validateRequest } from '../../middleware/validate';
 import {
   adminAuditLogsQuerySchema,
+  adminFinanceQuerySchema,
   adminListQuerySchema,
   assignRestaurantSubscription,
   assignSubscriptionSchema,
+  createAdminRestaurantSchema,
   createPlanSchema,
+  createRestaurantByAdmin,
   getAdminDashboard,
+  getIntegrationsStatus,
+  getNotificationsCenter,
+  getPlatformAnalytics,
   getPlatformSettings,
+  getRolesMatrix,
+  getSystemHealthTelemetry,
   listAdminAuditLogs,
   listAllRestaurants,
   listAllUsers,
   listPlans,
+  listPlatformInvoices,
+  listPlatformPayments,
   listSubscriptions,
+  sendIntegrationTestEmail,
+  testEmailSchema,
+  updateAdminOnboardingSchema,
   updatePlan,
   updatePlanSchema,
   updatePlatformSettings,
   updatePlatformSettingsSchema,
+  updateRestaurantOnboarding,
   updateRestaurantStatus,
   updateRestaurantStatusSchema,
   updateUserStatus,
@@ -119,6 +133,71 @@ adminRouter.put(
   requirePermission(PERMISSIONS.ADMIN_SETTINGS_MANAGE),
   validateRequest({ body: updatePlatformSettingsSchema }),
   updatePlatformSettings
+);
+
+adminRouter.post(
+  '/restaurants',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  validateRequest({ body: createAdminRestaurantSchema }),
+  createRestaurantByAdmin
+);
+
+adminRouter.patch(
+  '/restaurants/:id/onboarding',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  validateRequest({ body: updateAdminOnboardingSchema }),
+  updateRestaurantOnboarding
+);
+
+adminRouter.get(
+  '/analytics',
+  requirePermission(PERMISSIONS.ADMIN_DASHBOARD_READ),
+  getPlatformAnalytics
+);
+
+adminRouter.get(
+  '/invoices',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_READ),
+  validateRequest({ query: adminFinanceQuerySchema }),
+  listPlatformInvoices
+);
+
+adminRouter.get(
+  '/payments',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_READ),
+  validateRequest({ query: adminFinanceQuerySchema }),
+  listPlatformPayments
+);
+
+adminRouter.get(
+  '/roles-matrix',
+  requirePermission(PERMISSIONS.ADMIN_USERS_READ),
+  getRolesMatrix
+);
+
+adminRouter.get(
+  '/integrations',
+  requirePermission(PERMISSIONS.ADMIN_SETTINGS_MANAGE),
+  getIntegrationsStatus
+);
+
+adminRouter.post(
+  '/integrations/test-email',
+  requirePermission(PERMISSIONS.ADMIN_SETTINGS_MANAGE),
+  validateRequest({ body: testEmailSchema }),
+  sendIntegrationTestEmail
+);
+
+adminRouter.get(
+  '/notifications-center',
+  requirePermission(PERMISSIONS.ADMIN_DASHBOARD_READ),
+  getNotificationsCenter
+);
+
+adminRouter.get(
+  '/system-health',
+  requirePermission(PERMISSIONS.ADMIN_DASHBOARD_READ),
+  getSystemHealthTelemetry
 );
 
 export { adminRouter };

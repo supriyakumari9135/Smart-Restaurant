@@ -55,6 +55,10 @@ export const updateStaffRoleSchema = z.object({
   role: z.enum(INVITABLE_STAFF_ROLES),
 });
 
+export const updateStaffPermissionsSchema = z.object({
+  permissions: z.array(z.string().trim().min(1)).max(60),
+});
+
 export const updateStaffStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'REMOVED']),
 });

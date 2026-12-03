@@ -62,7 +62,11 @@ async function resolveSocketAuth(socket: Socket): Promise<SocketAuthContext | nu
     if (membership) {
       restaurantId = membership.restaurantId.toString();
       permissions = new Set(
-        resolveEffectivePermissions(membership.role, membership.permissions)
+        resolveEffectivePermissions(
+          membership.role,
+          membership.permissions,
+          Boolean(membership.useCustomPermissions)
+        )
       );
     }
   }

@@ -4,7 +4,6 @@ import { HTTP_STATUS } from '../../constants/httpStatus';
 import { AuditLog } from '../../models/auditLog.model';
 import { RefreshSession } from '../../models/refreshSession.model';
 import { RESTAURANT_STATUSES, Restaurant } from '../../models/restaurant.model';
-import { RestaurantMembership } from '../../models/restaurantMembership.model';
 import { BILLING_CYCLES, SAAS_SUBSCRIPTION_STATUSES, Subscription } from '../../models/subscription.model';
 import { SUBSCRIPTION_PLAN_CODES, SubscriptionPlan } from '../../models/subscriptionPlan.model';
 import { ACCOUNT_STATUSES, IUser, User } from '../../models/user.model';
@@ -15,6 +14,7 @@ import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { assertValidObjectId } from '../../utils/sanitize';
 import { serializeUser } from '../auth/auth.service';
+import { adminService } from './admin.service';
 
 export const adminListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -34,42 +34,20 @@ export const updateUserStatusSchema = z.object({
 });
 
 export const getAdminDashboard = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
-    const [
-      totalRestaurants,
-      activeRestaurants,
-      suspendedRestaurants,
-      totalUsers,
-      activeUsers,
-      suspendedUsers,
-      totalMemberships,
-      recentAuditLogs,
-    ] = await Promise.all([
-      Restaurant.countDocuments(),
-      Restaurant.countDocuments({ status: 'ACTIVE' }),
-      Restaurant.countDocuments({ status: 'SUSPENDED' }),
-      User.countDocuments({ isSuperAdmin: false }),
-      User.countDocuments({ isSuperAdmin: false, accountStatus: 'ACTIVE' }),
-      User.countDocuments({ isSuperAdmin: false, accountStatus: 'SUSPENDED' }),
-      RestaurantMembership.countDocuments({ status: 'ACTIVE' }),
-      AuditLog.find().sort({ timestamp: -1 }).limit(12),
-    ]);
+  async (req: Request, res: Response): Promise<void> => {
+    const rawRange = String(req.query.range ?? '30d');
+    const range = (['today', '7d', '30d', '6m', 'all'] as const).includes(
+      rawRange as 'today' | '7d' | '30d' | '6m' | 'all'
+    )
+      ? (rawRange as 'today' | '7d' | '30d' | '6m' | 'all')
+      : '30d';
+
+    const data = await adminService.getDashboardOverview(range);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
       message: 'Super Admin dashboard metrics loaded.',
-      data: {
-        metrics: {
-          totalRestaurants,
-          activeRestaurants,
-          suspendedRestaurants,
-          totalUsers,
-          activeUsers,
-          suspendedUsers,
-          totalMemberships,
-        },
-        recentAuditLogs,
-      },
+      data,
     });
   }
 );
@@ -622,6 +600,193 @@ export const updatePlatformSettings = asyncHandler(
       success: true,
       message: 'Platform settings updated successfully.',
       data: current,
+    });
+  }
+);
+
+export const createAdminRestaurantSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email(),
+  phone: z.string().trim().min(7).max(25),
+  restaurantType: z.string().trim().min(2).max(80).default('Casual Dining'),
+  street: z.string().trim().min(2).max(200),
+  city: z.string().trim().min(2).max(100),
+  state: z.string().trim().min(2).max(100),
+  postalCode: z.string().trim().min(2).max(30),
+  country: z.string().trim().min(2).max(100).default('India'),
+  ownerName: z.string().trim().min(2).max(120),
+  ownerEmail: z.string().trim().email(),
+  ownerPassword: z.string().min(8).optional(),
+  planCode: z.enum(SUBSCRIPTION_PLAN_CODES).default('TRIAL'),
+});
+
+export const updateAdminOnboardingSchema = z.object({
+  onboardingStatus: z.enum(['COMPLETED', 'INCOMPLETE']),
+  restaurantStatus: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE']).optional(),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export const adminFinanceQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  status: z.string().trim().optional(),
+  paymentStatus: z.string().trim().optional(),
+  provider: z.string().trim().optional(),
+  restaurantId: z.string().trim().optional(),
+});
+
+export const testEmailSchema = z.object({
+  toEmail: z.string().trim().email(),
+});
+
+export const createRestaurantByAdmin = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const data = await adminService.createRestaurantByAdmin({
+      actorUserId: req.auth!.userId,
+      ...req.body,
+    });
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message: `Restaurant "${data.name}" provisioned successfully.`,
+      data,
+    });
+  }
+);
+
+export const updateRestaurantOnboarding = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const data = await adminService.updateRestaurantOnboarding({
+      actorUserId: req.auth!.userId,
+      restaurantId: String(req.params.id),
+      onboardingStatus: req.body.onboardingStatus,
+      restaurantStatus: req.body.restaurantStatus,
+      reason: req.body.reason,
+    });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: `Restaurant onboarding updated to ${data.onboardingStatus}.`,
+      data,
+    });
+  }
+);
+
+export const getPlatformAnalytics = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const rawRange = String(req.query.range ?? '30d');
+    const range = rawRange === '7d' || rawRange === '90d' ? rawRange : '30d';
+    const data = await adminService.getPlatformAnalytics(range);
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Platform analytics loaded.',
+      data,
+    });
+  }
+);
+
+export const listPlatformInvoices = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const q = (res.locals.validated?.query ?? {}) as {
+      page?: number;
+      limit?: number;
+      status?: string;
+      paymentStatus?: string;
+      restaurantId?: string;
+    };
+    const result = await adminService.listPlatformBills({
+      page: q.page ?? 1,
+      limit: q.limit ?? 25,
+      status: q.status,
+      paymentStatus: q.paymentStatus,
+      restaurantId: q.restaurantId,
+    });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Platform invoices fetched successfully.',
+      data: result.items,
+      meta: result.meta,
+    });
+  }
+);
+
+export const listPlatformPayments = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const q = (res.locals.validated?.query ?? {}) as {
+      page?: number;
+      limit?: number;
+      provider?: string;
+      status?: string;
+      restaurantId?: string;
+    };
+    const result = await adminService.listPlatformPayments({
+      page: q.page ?? 1,
+      limit: q.limit ?? 25,
+      provider: q.provider,
+      status: q.status,
+      restaurantId: q.restaurantId,
+    });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Platform payments fetched successfully.',
+      data: result.items,
+      meta: result.meta,
+    });
+  }
+);
+
+export const getRolesMatrix = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const data = await adminService.getRolesMatrix();
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Roles and permissions matrix loaded.',
+      data,
+    });
+  }
+);
+
+export const getIntegrationsStatus = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const data = await adminService.getIntegrationsStatus();
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Integrations status loaded.',
+      data,
+    });
+  }
+);
+
+export const sendIntegrationTestEmail = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const data = await adminService.sendIntegrationTestEmail({
+      actorUserId: req.auth!.userId,
+      toEmail: req.body.toEmail,
+    });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: `Test email processed (${data.mode}).`,
+      data,
+    });
+  }
+);
+
+export const getNotificationsCenter = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const data = await adminService.getNotificationsCenter();
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Platform notification center loaded.',
+      data,
+    });
+  }
+);
+
+export const getSystemHealthTelemetry = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const data = await adminService.getSystemHealthTelemetry();
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'System health telemetry loaded.',
+      data,
     });
   }
 );

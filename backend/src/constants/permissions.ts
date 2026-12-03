@@ -189,11 +189,22 @@ export function getPermissionsForRole(role: UserRole): Permission[] {
 
 export function resolveEffectivePermissions(
   role: UserRole,
-  explicitPermissions?: string[]
+  explicitPermissions?: string[],
+  useCustomPermissions = false
 ): Permission[] {
+  const validAll = new Set<string>(Object.values(PERMISSIONS));
+  if (useCustomPermissions) {
+    const customSet = new Set<Permission>();
+    for (const perm of explicitPermissions ?? []) {
+      if (validAll.has(perm) && !perm.startsWith('admin:')) {
+        customSet.add(perm as Permission);
+      }
+    }
+    return Array.from(customSet);
+  }
+
   const base = new Set<Permission>(ROLE_PERMISSIONS[role] ?? []);
   if (explicitPermissions && explicitPermissions.length > 0) {
-    const validAll = new Set<string>(Object.values(PERMISSIONS));
     for (const perm of explicitPermissions) {
       if (validAll.has(perm) && !perm.startsWith('admin:')) {
         base.add(perm as Permission);

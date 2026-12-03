@@ -4,21 +4,54 @@ import { AuthUser } from '@/types/auth';
 import { SubscriptionPlanRecord } from '@/types/operations';
 
 export interface AdminDashboardData {
+  range?: string;
   metrics: {
     totalRestaurants: number;
     activeRestaurants: number;
     suspendedRestaurants: number;
+    pendingOnboardingRestaurants: number;
     totalUsers: number;
     activeUsers: number;
     suspendedUsers: number;
     totalMemberships: number;
+    activePaidSubscriptions: number;
+    platformRevenue: number;
+    totalOrders: number;
   };
+  growthSeries: {
+    monthKey: string;
+    label: string;
+    restaurants: number;
+    users: number;
+    revenue: number;
+  }[];
+  planDistribution: {
+    planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+    count: number;
+    percentage: number;
+  }[];
+  recentRestaurants: {
+    id: string;
+    name: string;
+    slug: string;
+    logo?: string | null;
+    restaurantType: string;
+    status: string;
+    onboardingStatus: string;
+    plan: string;
+    ownerName: string;
+    ownerEmail: string;
+    createdAt: string;
+  }[];
   recentAuditLogs: {
     _id: string;
     action: string;
     targetType: string;
     targetId?: string;
     timestamp: string;
+    actorUserId?: { name?: string; email?: string } | null;
+    restaurantId?: { name?: string; slug?: string } | null;
+    metadata?: Record<string, unknown>;
   }[];
 }
 
@@ -39,9 +72,60 @@ export interface AdminRestaurantItem {
   createdAt: string;
 }
 
+export interface AdminPlatformAnalyticsData {
+  range: '7d' | '30d' | '90d';
+  topRestaurants: {
+    restaurantId: string;
+    name: string;
+    slug: string;
+    plan: string;
+    orderCount: number;
+    grossSales: number;
+  }[];
+  orderStatusBreakdown: { status: string; count: number }[];
+  dailyRevenueSeries: { date: string; revenue: number; transactions: number }[];
+  revenueByProvider: { provider: string; totalAmount: number; count: number }[];
+}
+
+export interface AdminSystemHealthData {
+  overallStatus: 'HEALTHY' | 'DEGRADED';
+  timestamp: string;
+  runtime: {
+    nodeVersion: string;
+    environment: string;
+    platform: string;
+    cpuCores: number;
+    uptimeSeconds: number;
+    memory: {
+      rssMb: number;
+      heapUsedMb: number;
+      heapTotalMb: number;
+    };
+  };
+  database: {
+    status: string;
+    reachable: boolean;
+    latencyMs: number | null;
+  };
+  realtime: {
+    initialized: boolean;
+    connectedSockets: number;
+  };
+  collections: {
+    restaurants: number;
+    users: number;
+    orders: number;
+    bills: number;
+    payments: number;
+    auditLogs: number;
+  };
+}
+
 export const adminService = {
-  async getDashboard(): Promise<AdminDashboardData> {
-    const res = await apiClient.get<ApiResponse<AdminDashboardData>>('/admin/dashboard');
+  async getDashboard(range: 'today' | '7d' | '30d' | '6m' | 'all' = '30d'): Promise<AdminDashboardData> {
+    const res = await apiClient.get<ApiResponse<AdminDashboardData>>('/admin/dashboard', {
+      params: { range },
+    });
     return res.data.data!;
   },
 
@@ -54,6 +138,40 @@ export const adminService = {
       items: res.data.data ?? [],
       meta: res.data.meta,
     };
+  },
+
+  async createRestaurant(payload: {
+    name: string;
+    email: string;
+    phone: string;
+    restaurantType: string;
+    street: string;
+    city: string;
+    state: string;
+    postalCode: string;
+    country: string;
+    ownerName: string;
+    ownerEmail: string;
+    ownerPassword?: string;
+    planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+  }) {
+    const res = await apiClient.post<ApiResponse<unknown>>('/admin/restaurants', payload);
+    return res.data.data;
+  },
+
+  async updateRestaurantOnboarding(
+    restaurantId: string,
+    payload: {
+      onboardingStatus: 'COMPLETED' | 'INCOMPLETE';
+      restaurantStatus?: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE';
+      reason?: string;
+    }
+  ) {
+    const res = await apiClient.patch<ApiResponse<unknown>>(
+      `/admin/restaurants/${restaurantId}/onboarding`,
+      payload
+    );
+    return res.data.data;
   },
 
   async listUsers(params?: { page?: number; limit?: number; search?: string; status?: string }) {
@@ -133,6 +251,121 @@ export const adminService = {
   }) {
     const res = await apiClient.post<ApiResponse<unknown>>('/admin/subscriptions/assign', payload);
     return res.data.data;
+  },
+
+  async getPlatformAnalytics(range: '7d' | '30d' | '90d' = '30d'): Promise<AdminPlatformAnalyticsData> {
+    const res = await apiClient.get<ApiResponse<AdminPlatformAnalyticsData>>('/admin/analytics', {
+      params: { range },
+    });
+    return res.data.data!;
+  },
+
+  async listInvoices(params?: { page?: number; limit?: number; paymentStatus?: string; status?: string }) {
+    const res = await apiClient.get<
+      PaginatedApiResponse<{
+        id: string;
+        billNumber: string;
+        restaurant?: { name?: string; slug?: string };
+        tableNumber: string;
+        totalAmount: number;
+        paidAmount: number;
+        currency: string;
+        status: string;
+        paymentStatus: string;
+        createdAt: string;
+      }>
+    >('/admin/invoices', { params });
+    return { items: res.data.data ?? [], meta: res.data.meta };
+  },
+
+  async listPayments(params?: { page?: number; limit?: number; provider?: string; status?: string }) {
+    const res = await apiClient.get<
+      PaginatedApiResponse<{
+        id: string;
+        restaurant?: { name?: string; slug?: string };
+        bill?: { billNumber?: string };
+        provider: string;
+        amount: number;
+        refundedAmount: number;
+        currency: string;
+        status: string;
+        createdAt: string;
+      }>
+    >('/admin/payments', { params });
+    return { items: res.data.data ?? [], meta: res.data.meta };
+  },
+
+  async getRolesMatrix() {
+    const res = await apiClient.get<
+      ApiResponse<{
+        allPermissions: string[];
+        roles: {
+          role: string;
+          scope: string;
+          description: string;
+          activeAccounts: number;
+          permissions: string[];
+        }[];
+      }>
+    >('/admin/roles-matrix');
+    return res.data.data!;
+  },
+
+  async getIntegrations() {
+    const res = await apiClient.get<
+      ApiResponse<{
+        database: { name: string; status: string; configured: boolean };
+        realtime: { name: string; initialized: boolean; connectedClients: number };
+        mediaStorage: { name: string; configured: boolean; mode: string };
+        emailDelivery: { name: string; provider: string; fromAddress: string; configured: boolean };
+        payments: {
+          cashEnabled: boolean;
+          defaultOnlineProvider: string;
+          providers: {
+            RAZORPAY: { configured: boolean };
+            CASHFREE: { configured: boolean };
+          };
+        };
+      }>
+    >('/admin/integrations');
+    return res.data.data!;
+  },
+
+  async sendTestEmail(toEmail: string) {
+    const res = await apiClient.post<ApiResponse<{ delivered: boolean; mode: string }>>(
+      '/admin/integrations/test-email',
+      { toEmail }
+    );
+    return res.data.data!;
+  },
+
+  async getNotificationsCenter() {
+    const res = await apiClient.get<
+      ApiResponse<{
+        notifications: {
+          _id: string;
+          type: string;
+          title: string;
+          message: string;
+          createdAt: string;
+          restaurantId?: { name?: string; slug?: string };
+        }[];
+        devEmailPreviews: {
+          to: string;
+          subject: string;
+          template: string;
+          actionUrl?: string;
+          createdAt: string;
+        }[];
+        emailProvider: string;
+      }>
+    >('/admin/notifications-center');
+    return res.data.data!;
+  },
+
+  async getSystemHealth(): Promise<AdminSystemHealthData> {
+    const res = await apiClient.get<ApiResponse<AdminSystemHealthData>>('/admin/system-health');
+    return res.data.data!;
   },
 
   async listAuditLogs(params?: { page?: number; limit?: number; action?: string; restaurantId?: string }) {

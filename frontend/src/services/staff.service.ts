@@ -121,6 +121,10 @@ export const staffService = {
     await apiClient.patch(`/staff/${membershipId}/role`, { role });
   },
 
+  async updateStaffPermissions(membershipId: string, permissions: string[]): Promise<void> {
+    await apiClient.patch(`/staff/${membershipId}/permissions`, { permissions });
+  },
+
   async updateStaffStatus(
     membershipId: string,
     status: 'ACTIVE' | 'SUSPENDED' | 'REMOVED'

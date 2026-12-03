@@ -204,7 +204,8 @@ export const requireRestaurantMembership = asyncHandler(
 
     const effectivePermissions = resolveEffectivePermissions(
       membership.role,
-      membership.permissions
+      membership.permissions,
+      Boolean(membership.useCustomPermissions)
     );
 
     req.tenant = {

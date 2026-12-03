@@ -11,6 +11,7 @@ export interface IRestaurantMembership extends Document {
   restaurantId: mongoose.Types.ObjectId;
   role: RestaurantRole;
   permissions: string[];
+  useCustomPermissions?: boolean;
   status: MembershipStatus;
   assignedSectionIds?: mongoose.Types.ObjectId[];
   assignedTableIds?: mongoose.Types.ObjectId[];
@@ -41,6 +42,10 @@ const restaurantMembershipSchema = new Schema<IRestaurantMembership>(
       type: [String],
       default: [],
       required: true,
+    },
+    useCustomPermissions: {
+      type: Boolean,
+      default: false,
     },
     status: {
       type: String,

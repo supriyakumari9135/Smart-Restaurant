@@ -640,4 +640,143 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
     expect(auditLogsRes.status).toBe(200);
     expect(auditLogsRes.body.data.length).toBeGreaterThan(0);
   });
+
+  it('supports Super Admin full governance suite (onboarding, provisioning, finance, roles matrix, integrations, health) & configurable Manager permissions', async () => {
+    const superToken = await createVerifiedSuperAdmin();
+    const rest = await onboardOwnerWithMenuAndTable('owner-mgr@bistro.com', 'Mgr Bistro');
+
+    // Invite a Manager and test configurable custom permissions
+    const mgr = await inviteAndAcceptStaff(
+      rest.ownerToken,
+      'manager@bistro.com',
+      'Manager Priya',
+      'MANAGER'
+    );
+
+    const teamList = await request(app)
+      .get('/api/v1/staff')
+      .set('Authorization', `Bearer ${rest.ownerToken}`);
+    const mgrMembership = teamList.body.data.find(
+      (m: { email: string }) => m.email === 'manager@bistro.com'
+    );
+
+    // Restrict Manager permissions to ONLY menu:read & dashboard:read (revoking orders:read)
+    await request(app)
+      .patch(`/api/v1/staff/${mgrMembership.id}/permissions`)
+      .set('Authorization', `Bearer ${rest.ownerToken}`)
+      .send({ permissions: ['menu:read', 'dashboard:read'] })
+      .expect(200);
+
+    const deniedOrders = await request(app)
+      .get('/api/v1/orders')
+      .set('Authorization', `Bearer ${mgr.token}`);
+    expect(deniedOrders.status).toBe(403);
+
+    // Grant Manager wifi:manage + orders:read -> allowed!
+    await request(app)
+      .patch(`/api/v1/staff/${mgrMembership.id}/permissions`)
+      .set('Authorization', `Bearer ${rest.ownerToken}`)
+      .send({ permissions: ['orders:read', 'wifi:manage'] })
+      .expect(200);
+
+    await request(app)
+      .get('/api/v1/orders')
+      .set('Authorization', `Bearer ${mgr.token}`)
+      .expect(200);
+
+    // Non-Super-Admin must be denied Super Admin endpoints
+    await request(app)
+      .get('/api/v1/admin/system-health')
+      .set('Authorization', `Bearer ${rest.ownerToken}`)
+      .expect(403);
+
+    // Super Admin creates a restaurant tenant + updates onboarding
+    const createdRest = await request(app)
+      .post('/api/v1/admin/restaurants')
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({
+        name: 'Saffron Palace',
+        email: 'contact@saffronpalace.com',
+        phone: '+91 9988776655',
+        restaurantType: 'Fine Dining',
+        street: '14 Residency Road',
+        city: 'Bengaluru',
+        state: 'KA',
+        postalCode: '560025',
+        country: 'India',
+        ownerName: 'Vikram Rao',
+        ownerEmail: 'vikram@saffronpalace.com',
+        ownerPassword: 'OwnerPassword123!',
+        planCode: 'ENTERPRISE',
+      });
+    expect(createdRest.status).toBe(201);
+    const createdRestId = createdRest.body.data.id as string;
+
+    const onboardHold = await request(app)
+      .patch(`/api/v1/admin/restaurants/${createdRestId}/onboarding`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ onboardingStatus: 'INCOMPLETE', reason: 'Pending GST verification' });
+    expect(onboardHold.status).toBe(200);
+    expect(onboardHold.body.data.onboardingStatus).toBe('INCOMPLETE');
+
+    const onboardApprove = await request(app)
+      .patch(`/api/v1/admin/restaurants/${createdRestId}/onboarding`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ onboardingStatus: 'COMPLETED', restaurantStatus: 'ACTIVE' });
+    expect(onboardApprove.status).toBe(200);
+
+    // Verify Dashboard telemetry, Analytics, Invoices, Payments, Roles Matrix, Integrations, Notifications, Health
+    const dash = await request(app)
+      .get('/api/v1/admin/dashboard?range=30d')
+      .set('Authorization', `Bearer ${superToken}`);
+    expect(dash.status).toBe(200);
+    expect(dash.body.data.metrics.totalRestaurants).toBeGreaterThanOrEqual(2);
+    expect(dash.body.data.growthSeries).toHaveLength(6);
+    expect(dash.body.data.planDistribution).toHaveLength(4);
+
+    await request(app)
+      .get('/api/v1/admin/analytics?range=30d')
+      .set('Authorization', `Bearer ${superToken}`)
+      .expect(200);
+
+    await request(app)
+      .get('/api/v1/admin/invoices')
+      .set('Authorization', `Bearer ${superToken}`)
+      .expect(200);
+
+    await request(app)
+      .get('/api/v1/admin/payments')
+      .set('Authorization', `Bearer ${superToken}`)
+      .expect(200);
+
+    const rolesMatrix = await request(app)
+      .get('/api/v1/admin/roles-matrix')
+      .set('Authorization', `Bearer ${superToken}`);
+    expect(rolesMatrix.status).toBe(200);
+    expect(rolesMatrix.body.data.roles).toHaveLength(6);
+
+    const integrations = await request(app)
+      .get('/api/v1/admin/integrations')
+      .set('Authorization', `Bearer ${superToken}`);
+    expect(integrations.status).toBe(200);
+    expect(integrations.body.data.database.status).toBe('connected');
+
+    const testMail = await request(app)
+      .post('/api/v1/admin/integrations/test-email')
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ toEmail: 'qa@smartrestaurant.local' });
+    expect(testMail.status).toBe(200);
+
+    await request(app)
+      .get('/api/v1/admin/notifications-center')
+      .set('Authorization', `Bearer ${superToken}`)
+      .expect(200);
+
+    const health = await request(app)
+      .get('/api/v1/admin/system-health')
+      .set('Authorization', `Bearer ${superToken}`);
+    expect(health.status).toBe(200);
+    expect(health.body.data.overallStatus).toBe('HEALTHY');
+    expect(health.body.data.database.reachable).toBe(true);
+  });
 });

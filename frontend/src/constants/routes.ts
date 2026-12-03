@@ -50,10 +50,18 @@ export const APP_ROUTES = {
 
   SUPER_ADMIN_DASHBOARD: '/super-admin/dashboard',
   SUPER_ADMIN_RESTAURANTS: '/super-admin/restaurants',
+  SUPER_ADMIN_ONBOARDING: '/super-admin/onboarding',
+  SUPER_ADMIN_ANALYTICS: '/super-admin/analytics',
   SUPER_ADMIN_PLANS: '/super-admin/plans',
-  SUPER_ADMIN_AUDIT_LOGS: '/super-admin/audit-logs',
+  SUPER_ADMIN_SUBSCRIPTIONS: '/super-admin/subscriptions',
+  SUPER_ADMIN_INVOICES: '/super-admin/invoices',
   SUPER_ADMIN_USERS: '/super-admin/users',
+  SUPER_ADMIN_ROLES: '/super-admin/roles',
+  SUPER_ADMIN_AUDIT_LOGS: '/super-admin/audit-logs',
   SUPER_ADMIN_SETTINGS: '/super-admin/settings',
+  SUPER_ADMIN_INTEGRATIONS: '/super-admin/integrations',
+  SUPER_ADMIN_EMAILS: '/super-admin/notifications',
+  SUPER_ADMIN_HEALTH: '/super-admin/system-health',
 
   // Preserved Phase 1 design preview routes
   PREVIEW_DASHBOARD: '/dashboard',

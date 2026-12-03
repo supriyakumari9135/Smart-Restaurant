@@ -19,6 +19,7 @@ import {
   resendInvitation,
   revokeInvitation,
   updateStaffAssignments,
+  updateStaffPermissions,
   updateStaffRole,
   updateStaffStatus,
   updateStaffTaskStatus,
@@ -31,6 +32,7 @@ import {
   listStaffTasksQuerySchema,
   resendInvitationSchema,
   updateStaffAssignmentsSchema,
+  updateStaffPermissionsSchema,
   updateStaffRoleSchema,
   updateStaffStatusSchema,
   updateStaffTaskStatusSchema,
@@ -143,6 +145,15 @@ staffRouter.patch(
   requirePermission(PERMISSIONS.USERS_ASSIGN_ROLES),
   validateRequest({ body: updateStaffRoleSchema }),
   updateStaffRole
+);
+
+staffRouter.patch(
+  '/:id/permissions',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.USERS_ASSIGN_ROLES),
+  validateRequest({ body: updateStaffPermissionsSchema }),
+  updateStaffPermissions
 );
 
 staffRouter.patch(

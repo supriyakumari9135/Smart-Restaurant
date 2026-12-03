@@ -233,3 +233,5 @@ Possible `database.status` values:
 - `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read`, `POST /api/v1/notifications/read-all`
 - `GET /api/v1/restaurants/entitlements`
 - `GET/POST /api/v1/admin/plans`, `PATCH /api/v1/admin/plans/:id`, `GET /api/v1/admin/subscriptions`, `POST /api/v1/admin/subscriptions/assign`, `GET /api/v1/admin/audit-logs`, `GET/PUT /api/v1/admin/settings`
+- `POST /api/v1/admin/restaurants`, `PATCH /api/v1/admin/restaurants/:id/onboarding`, `GET /api/v1/admin/analytics`, `GET /api/v1/admin/invoices`, `GET /api/v1/admin/payments`, `GET /api/v1/admin/roles-matrix`, `GET /api/v1/admin/integrations`, `POST /api/v1/admin/integrations/test-email`, `GET /api/v1/admin/notifications-center`, `GET /api/v1/admin/system-health`
+- `PATCH /api/v1/staff/:id/permissions` (Owner-configurable custom permissions per staff/manager membership)

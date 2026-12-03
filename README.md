@@ -85,7 +85,8 @@ npm run build
 - **Owner Onboarding Wizard**: `/onboarding/restaurant`, `/onboarding/location`, `/onboarding/business`, `/onboarding/review`
 - **Owner / Manager Area**: `/owner/dashboard`, `/owner/orders`, `/owner/service-requests`, `/owner/billing`, `/owner/payments`, `/owner/analytics`, `/owner/reviews`, `/owner/wifi`, `/owner/notifications`, `/owner/team`, `/owner/team/invitations`, `/owner/restaurant-profile`, `/owner/tables`, `/owner/tables/create`, `/owner/tables/[id]`, `/owner/dining-sections`, `/owner/qr-management`, `/owner/menu`, `/owner/menu/categories`, `/owner/menu/items`, `/owner/menu/addons`, `/owner/menu/settings`, `/owner/menu/preview`, `/owner/profile`, `/owner/settings`
 - **Staff & Kitchen Areas**: `/staff/dashboard`, `/staff/profile`, `/kitchen/dashboard`
-- **Super Admin Area**: `/super-admin/dashboard`, `/super-admin/restaurants`, `/super-admin/plans`, `/super-admin/users`, `/super-admin/audit-logs`, `/super-admin/settings`
+- **Super Admin Area**: `/super-admin/dashboard`, `/super-admin/restaurants`, `/super-admin/onboarding`, `/super-admin/analytics`, `/super-admin/plans`, `/super-admin/subscriptions`, `/super-admin/invoices`, `/super-admin/users`, `/super-admin/roles`, `/super-admin/audit-logs`, `/super-admin/settings`, `/super-admin/integrations`, `/super-admin/notifications`, `/super-admin/system-health`
+- **Role Login Portals**: `/login`, `/login/owner`, `/login/kitchen`, `/login/staff`, `/login/super-admin`
 - **Phase 1 UI Previews**: `/`, `/dashboard`, `/kitchen`, `/menu`, `/tables`
 
 ---

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CreditCard, ShieldCheck, ShieldOff } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { DataTable, DataTableColumn } from '@/components/common/data-table';
@@ -26,10 +27,11 @@ import { extractApiErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-provider';
 import { AdminRestaurantItem, adminService } from '@/services/admin.service';
 
-export default function SuperAdminRestaurantsPage() {
+function SuperAdminRestaurantsContent() {
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const [actionError, setActionError] = React.useState<string | null>(null);
-  const [search, setSearch] = React.useState('');
+  const [search, setSearch] = React.useState(() => searchParams.get('search') ?? '');
   const debouncedSearch = useDebounce(search, 300);
   const [planTarget, setPlanTarget] = React.useState<AdminRestaurantItem | null>(null);
   const [selectedPlanCode, setSelectedPlanCode] = React.useState<
@@ -265,5 +267,13 @@ export default function SuperAdminRestaurantsPage() {
         </Dialog>
       </div>
     </ProtectedRoute>
+  );
+}
+
+export default function SuperAdminRestaurantsPage() {
+  return (
+    <React.Suspense fallback={<LoadingState label="Loading restaurants..." />}>
+      <SuperAdminRestaurantsContent />
+    </React.Suspense>
   );
 }

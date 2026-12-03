@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import { HTTP_STATUS } from '../../constants/httpStatus';
-import { INVITE_POLICY, getPermissionsForRole } from '../../constants/permissions';
+import { INVITE_POLICY, PERMISSIONS, getPermissionsForRole } from '../../constants/permissions';
 import { InvitableStaffRole, RestaurantRole } from '../../constants/roles';
 import { RefreshSession } from '../../models/refreshSession.model';
 import { Restaurant } from '../../models/restaurant.model';
@@ -662,6 +662,7 @@ export const staffService = {
     const previousRole = membership.role;
     membership.role = params.newRole;
     membership.permissions = getPermissionsForRole(params.newRole);
+    membership.useCustomPermissions = false;
     await membership.save();
 
     await auditService.record({
@@ -753,6 +754,66 @@ export const staffService = {
     });
 
     return membership;
+  },
+
+  async updateStaffPermissions(params: {
+    restaurantId: string;
+    membershipId: string;
+    actorUserId: string;
+    permissions: string[];
+    meta: RequestClientMeta;
+  }) {
+    const membershipObjectId = assertValidObjectId(params.membershipId, 'staff membership ID');
+    const restObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+
+    const membership = await RestaurantMembership.findOne({
+      _id: membershipObjectId,
+      restaurantId: restObjectId,
+    });
+
+    if (!membership) {
+      throw new AppError(
+        'Staff membership not found in this restaurant',
+        HTTP_STATUS.NOT_FOUND,
+        'MEMBERSHIP_NOT_FOUND'
+      );
+    }
+
+    if (membership.role === 'OWNER') {
+      throw new AppError(
+        'Owner permissions cannot be modified',
+        HTTP_STATUS.FORBIDDEN,
+        'OWNER_PERMISSIONS_IMMUTABLE'
+      );
+    }
+
+    const validNonAdmin = new Set<string>(
+      Object.values(PERMISSIONS).filter((p) => !p.startsWith('admin:'))
+    );
+    const cleaned = Array.from(new Set(params.permissions.filter((p) => validNonAdmin.has(p))));
+
+    membership.permissions = cleaned;
+    membership.useCustomPermissions = true;
+    await membership.save();
+
+    await auditService.record({
+      actorUserId: params.actorUserId,
+      restaurantId: restObjectId,
+      action: 'staff.permissions_updated',
+      targetType: 'RestaurantMembership',
+      targetId: membership._id,
+      metadata: {
+        role: membership.role,
+        permissionsCount: cleaned.length,
+        ipAddress: params.meta.ipAddress,
+      },
+    });
+
+    return {
+      id: membership._id.toString(),
+      role: membership.role,
+      permissions: membership.permissions,
+    };
   },
 
   async updateStaffAssignments(params: {

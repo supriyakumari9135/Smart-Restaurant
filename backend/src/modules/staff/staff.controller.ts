@@ -176,6 +176,24 @@ export const updateStaffRole = asyncHandler(async (req: Request, res: Response):
   });
 });
 
+export const updateStaffPermissions = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const result = await staffService.updateStaffPermissions({
+      restaurantId: req.tenant!.restaurantId,
+      membershipId: String(req.params.id),
+      actorUserId: req.auth!.userId,
+      permissions: req.body.permissions ?? [],
+      meta: { ipAddress: req.ip, userAgent: req.get('user-agent') },
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Staff custom permissions updated successfully.',
+      data: result,
+    });
+  }
+);
+
 export const updateStaffStatus = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const membership = await staffService.updateStaffStatus({

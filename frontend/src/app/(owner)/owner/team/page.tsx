@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Layers, MailPlus, ShieldAlert, UserCheck, UserX } from 'lucide-react';
+import { Layers, MailPlus, ShieldAlert, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
@@ -42,6 +42,23 @@ export default function OwnerTeamPage() {
   const [assignTarget, setAssignTarget] = React.useState<StaffMemberItem | null>(null);
   const [selectedSections, setSelectedSections] = React.useState<string[]>([]);
   const [selectedTables, setSelectedTables] = React.useState<string[]>([]);
+  const [permTarget, setPermTarget] = React.useState<StaffMemberItem | null>(null);
+  const [selectedPermissions, setSelectedPermissions] = React.useState<string[]>([]);
+
+  const savePermissionsMutation = useMutation({
+    mutationFn: () => staffService.updateStaffPermissions(permTarget!.id, selectedPermissions),
+    onSuccess: async () => {
+      setPermTarget(null);
+      setActionError(null);
+      await refetch();
+    },
+    onError: (err) => setActionError(extractApiErrorMessage(err)),
+  });
+
+  const nonAdminPermissions = React.useMemo(
+    () => Object.values(PERMISSIONS).filter((p) => !p.startsWith('admin:')),
+    []
+  );
 
   const sectionsQuery = useQuery({
     queryKey: ['dining-sections', activeMembership?.restaurantId],
@@ -158,19 +175,35 @@ export default function OwnerTeamPage() {
             {(row.assignedSectionIds?.length ?? 0)} sections · {(row.assignedTableIds?.length ?? 0)} tables
           </span>
           {canUpdateStatus && row.role !== 'OWNER' && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setAssignTarget(row);
-                setSelectedSections(row.assignedSectionIds ?? []);
-                setSelectedTables(row.assignedTableIds ?? []);
-              }}
-            >
-              <Layers className="h-3.5 w-3.5 text-[#2563EB]" />
-              Assign
-            </Button>
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setAssignTarget(row);
+                  setSelectedSections(row.assignedSectionIds ?? []);
+                  setSelectedTables(row.assignedTableIds ?? []);
+                }}
+              >
+                <Layers className="h-3.5 w-3.5 text-[#2563EB]" />
+                Assign
+              </Button>
+              {canAssignRoles && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setPermTarget(row);
+                    setSelectedPermissions(row.permissions ?? []);
+                  }}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                  Perms
+                </Button>
+              )}
+            </>
           )}
         </div>
       ),
@@ -352,6 +385,55 @@ export default function OwnerTeamPage() {
                   onClick={() => saveAssignmentsMutation.mutate()}
                 >
                   Save Assignments
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(permTarget)} onOpenChange={(o) => !o && setPermTarget(null)}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Configure Permissions — {permTarget?.name}</DialogTitle>
+              <DialogDescription>
+                Customize granular permissions for this {permTarget?.role} membership.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                {nonAdminPermissions.map((perm) => {
+                  const checked = selectedPermissions.includes(perm);
+                  return (
+                    <label
+                      key={perm}
+                      className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5E7EB] p-2 font-mono text-[11px]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setSelectedPermissions((prev) =>
+                            e.target.checked
+                              ? [...prev, perm]
+                              : prev.filter((item) => item !== perm)
+                          )
+                        }
+                      />
+                      <span className="truncate">{perm}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setPermTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={savePermissionsMutation.isPending}
+                  onClick={() => savePermissionsMutation.mutate()}
+                >
+                  Save Permissions
                 </Button>
               </div>
             </div>
