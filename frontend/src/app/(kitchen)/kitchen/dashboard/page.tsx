@@ -28,11 +28,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { KitchenLayout } from '@/components/layouts/kitchen-layout';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useKitchenSocket } from '@/hooks/use-kitchen-socket';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { kitchenService } from '@/services/kitchen.service';
+import { useUiStore } from '@/stores/ui-store';
 import { KitchenPriority, StaffOrderRecord } from '@/types/operations';
 
 function playKdsBeep() {
@@ -165,6 +165,11 @@ export default function KitchenDashboardPage() {
   };
 
   const activeTotal = counts.NEW + counts.PREPARING + counts.READY;
+  const setKitchenActiveCount = useUiStore((s) => s.setKitchenActiveCount);
+
+  React.useEffect(() => {
+    setKitchenActiveCount(activeTotal);
+  }, [activeTotal, setKitchenActiveCount]);
 
   const renderTicketCard = (order: StaffOrderRecord, column: 'NEW' | 'PREPARING' | 'READY') => {
     const isUrgent = order.kitchen.priority === 'URGENT';
@@ -349,7 +354,7 @@ export default function KitchenDashboardPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.KITCHEN_READ]}>
-      <KitchenLayout activeCount={activeTotal}>
+      <>
         <div className="space-y-5">
           {/* KDS Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
@@ -585,7 +590,7 @@ export default function KitchenDashboardPage() {
             </div>
           </DialogContent>
         </Dialog>
-      </KitchenLayout>
+      </>
     </ProtectedRoute>
   );
 }

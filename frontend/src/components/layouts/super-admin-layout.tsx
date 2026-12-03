@@ -109,7 +109,9 @@ export function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
-  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [mobileOpenPath, setMobileOpenPath] = React.useState<string | null>(null);
+  const mobileOpen = mobileOpenPath === pathname;
+  const setMobileOpen = (open: boolean) => setMobileOpenPath(open ? pathname : null);
   const [globalSearch, setGlobalSearch] = React.useState('');
 
   const overviewBadgesQuery = useQuery({
@@ -235,9 +237,9 @@ export function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     .toUpperCase();
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] text-[#111827]">
+    <div className="flex h-screen overflow-hidden bg-[#F8FAFC] text-[#111827]">
       {/* Desktop Dark Navy Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">{renderNavContent()}</aside>
+      <aside className="hidden h-full w-64 shrink-0 lg:block">{renderNavContent()}</aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
@@ -251,7 +253,7 @@ export function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
       )}
 
       {/* Main Content Shell */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E5E7EB] bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button

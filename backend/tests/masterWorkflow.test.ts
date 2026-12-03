@@ -5,6 +5,9 @@ import { createApp } from '../src/app';
 import { AuditLog } from '../src/models/auditLog.model';
 import { Bill } from '../src/models/bill.model';
 import { Payment } from '../src/models/payment.model';
+import { Subscription } from '../src/models/subscription.model';
+import { SubscriptionPayment } from '../src/models/subscriptionPayment.model';
+import { SubscriptionPlan } from '../src/models/subscriptionPlan.model';
 import { User } from '../src/models/user.model';
 import { emailService } from '../src/services/email.service';
 import { menuCacheService } from '../src/services/menuCache.service';
@@ -565,64 +568,149 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
     expect(forceAudit).toBeTruthy();
   });
 
-  it('enforces Super Admin SaaS plans & limits while preserving historical data access when expired', async () => {
+  it('enforces INR subscription plans (₹299 monthly, ₹1,194 6-month, ₹600 savings), custom trials, expiry, webhooks & tenant isolation', async () => {
     const superToken = await createVerifiedSuperAdmin();
-    const rest = await onboardOwnerWithMenuAndTable('owner-saas@plan.com', 'SaaS Cafe');
 
-    // Seed plans list & lower STARTER maxTables to 1 for test assertion
+    // 1. Verify INR plans & ₹600 savings calculation (no USD or table/staff/menu limits)
     const plansRes = await request(app)
       .get('/api/v1/admin/plans')
       .set('Authorization', `Bearer ${superToken}`);
     expect(plansRes.status).toBe(200);
-    const starterPlan = plansRes.body.data.find((p: { code: string }) => p.code === 'STARTER');
-    expect(starterPlan).toBeTruthy();
+    expect(plansRes.body.meta.currency).toBe('INR');
+    expect(plansRes.body.data).toHaveLength(2);
 
+    const monthlyPlan = plansRes.body.data.find((p: { code: string }) => p.code === 'MONTHLY');
+    const sixMonthPlan = plansRes.body.data.find((p: { code: string }) => p.code === 'SIX_MONTHS');
+    expect(monthlyPlan.amount).toBe(299);
+    expect(monthlyPlan.amountPaise).toBe(29900);
+    expect(monthlyPlan.currency).toBe('INR');
+    expect(sixMonthPlan.amount).toBe(1194);
+    expect(sixMonthPlan.amountPaise).toBe(119400);
+    expect(sixMonthPlan.effectiveMonthlyAmount).toBe(199);
+    expect(sixMonthPlan.currency).toBe('INR');
+    expect(plansRes.body.meta.comparison.sixMonthMonthlyTotal).toBe(1794);
+    expect(plansRes.body.meta.comparison.sixMonthPrice).toBe(1194);
+    expect(plansRes.body.meta.comparison.savings).toBe(600);
+
+    // Verify legacy plans (if present) are preserved historically but marked inactive
+    await SubscriptionPlan.findOneAndUpdate(
+      { code: 'STARTER' },
+      { $setOnInsert: { name: 'Legacy Starter', code: 'STARTER', monthlyPrice: 49, yearlyPrice: 490, currency: 'USD', isActive: true } },
+      { upsert: true }
+    );
+    await request(app).get('/api/v1/admin/plans').set('Authorization', `Bearer ${superToken}`).expect(200);
+    const legacyStarter = await SubscriptionPlan.findOne({ code: 'STARTER' });
+    expect(legacyStarter?.isActive).toBe(false);
+
+    // 2. Custom trial duration (21 days) applied to newly onboarded restaurant
     await request(app)
-      .patch(`/api/v1/admin/plans/${starterPlan.id}`)
+      .patch('/api/v1/admin/trial-config')
       .set('Authorization', `Bearer ${superToken}`)
-      .send({
-        limits: { ...starterPlan.limits, maxTables: 1 },
-      })
+      .send({ enabled: true, durationDays: 21 })
       .expect(200);
 
-    // Assign STARTER plan (maxTables: 1) -> restaurant already has T-01, creating T-02 blocked!
-    const assignActive = await request(app)
-      .post('/api/v1/admin/subscriptions/assign')
-      .set('Authorization', `Bearer ${superToken}`)
-      .send({
-        restaurantId: rest.restaurantId,
-        planCode: 'STARTER',
-        billingCycle: 'MONTHLY',
-        status: 'ACTIVE',
-      });
-    expect(assignActive.status).toBe(200);
+    const restTrial = await onboardOwnerWithMenuAndTable('owner-trial21@plan.com', 'Trial 21 Cafe');
+    const ownerSubRes = await request(app)
+      .get('/api/v1/billing/subscription')
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`);
+    expect(ownerSubRes.status).toBe(200);
+    expect(ownerSubRes.body.data.subscription.status).toBe('TRIALING');
+    expect(ownerSubRes.body.data.subscription.trialRemainingDays).toBeGreaterThanOrEqual(20);
+    expect(ownerSubRes.body.data.bannerMessage).toBe(
+      'Your free trial is active. Choose a subscription plan whenever you are ready.'
+    );
 
-    const limitBlocked = await request(app)
+    // Creating additional tables is allowed without artificial quota restrictions
+    await request(app)
       .post('/api/v1/tables')
-      .set('Authorization', `Bearer ${rest.ownerToken}`)
-      .send({ tableNumber: 'T-02', capacity: 2, floor: 'Ground Floor' });
-    expect(limitBlocked.status).toBe(403);
-    expect(limitBlocked.body.error.code).toBe('PLAN_LIMIT_TABLES_REACHED');
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`)
+      .send({ tableNumber: 'T-02', capacity: 4, floor: 'Main' })
+      .expect(201);
 
-    // Expire subscription beyond grace period -> writes blocked, historical analytics STILL readable!
+    // 3. Free trial disabled -> new restaurant receives EXPIRED (no trial) & is directed to subscribe
     await request(app)
-      .post('/api/v1/admin/subscriptions/assign')
+      .patch('/api/v1/admin/trial-config')
       .set('Authorization', `Bearer ${superToken}`)
-      .send({
-        restaurantId: rest.restaurantId,
-        planCode: 'STARTER',
-        billingCycle: 'MONTHLY',
-        status: 'EXPIRED',
-        endDate: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString(),
-        gracePeriodDays: 0,
-      })
+      .send({ enabled: false })
       .expect(200);
+
+    await request(app).post('/api/v1/auth/register').send({
+      name: 'Owner No Trial Bistro',
+      email: 'owner-notrial@plan.com',
+      phone: '+91 9876543210',
+      password: 'OwnerPassword123!',
+      confirmPassword: 'OwnerPassword123!',
+      acceptTerms: true,
+    });
+    const noTrialVerifyToken = extractTokenFromPreviewUrl(
+      emailService.getRecentDevPreviews()[0]?.actionUrl
+    );
+    const noTrialVerifyRes = await request(app)
+      .post('/api/v1/auth/verify-email')
+      .send({ token: noTrialVerifyToken });
+    const noTrialOnboardRes = await request(app)
+      .post('/api/v1/onboarding/restaurant')
+      .set('Authorization', `Bearer ${noTrialVerifyRes.body.data.accessToken}`)
+      .send({
+        name: 'No Trial Bistro',
+        email: 'owner-notrial@plan.com',
+        phone: '+91 9876500000',
+        restaurantType: 'Casual Dining',
+        address: {
+          street: '22 Park Street',
+          city: 'Kolkata',
+          state: 'WB',
+          postalCode: '700016',
+          country: 'India',
+        },
+      });
+    expect(noTrialOnboardRes.status).toBe(201);
+    const restNoTrial = {
+      ownerToken: noTrialOnboardRes.body.data.accessToken as string,
+      restaurantId: noTrialOnboardRes.body.data.restaurant._id as string,
+    };
+
+    const noTrialSub = await request(app)
+      .get('/api/v1/billing/subscription')
+      .set('Authorization', `Bearer ${restNoTrial.ownerToken}`);
+    expect(noTrialSub.status).toBe(200);
+    expect(noTrialSub.body.data.subscription.status).toBe('EXPIRED');
+
+    // Re-enable trial for remaining assertions
+    await request(app)
+      .patch('/api/v1/admin/trial-config')
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ enabled: true, durationDays: 14 })
+      .expect(200);
+
+    // 4. Trial expiry transitions TRIALING -> EXPIRED, blocks writes, preserves historical reads
+    await Subscription.findOneAndUpdate(
+      { restaurantId: restTrial.restaurantId },
+      {
+        $set: {
+          status: 'TRIALING',
+          planCode: 'TRIAL',
+          trialEndDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+          expiryDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+          endDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        },
+      }
+    );
+
+    const expiredSubRes = await request(app)
+      .get('/api/v1/billing/subscription')
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`);
+    expect(expiredSubRes.status).toBe(200);
+    expect(expiredSubRes.body.data.subscription.status).toBe('EXPIRED');
+    expect(expiredSubRes.body.data.bannerMessage).toBe(
+      'Your free trial has ended. Subscribe to continue using the platform.'
+    );
 
     const expiredWrite = await request(app)
       .post('/api/v1/menu/items')
-      .set('Authorization', `Bearer ${rest.ownerToken}`)
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`)
       .send({
-        categoryId: rest.categoryId,
+        categoryId: restTrial.categoryId,
         name: 'Blocked Dessert',
         price: 120,
       });
@@ -631,8 +719,140 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
 
     const historicalRead = await request(app)
       .get('/api/v1/analytics/overview?range=7d')
-      .set('Authorization', `Bearer ${rest.ownerToken}`);
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`);
     expect(historicalRead.status).toBe(200);
+
+    // 5. Manual trial extension with audit reason
+    await request(app)
+      .post(`/api/v1/admin/subscriptions/${restTrial.restaurantId}/extend-trial`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ extraDays: 10, reason: 'Onboarding assistance for POS setup' })
+      .expect(200);
+
+    // 6. Payment verification, failed payment rejection, duplicate webhook & tenant isolation
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_secret';
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'rzp_wh_secret';
+
+    const pendingOrder = await SubscriptionPayment.create({
+      restaurantId: restTrial.restaurantId,
+      planCode: 'SIX_MONTHS',
+      planName: '6-Month Plan',
+      billingDurationMonths: 6,
+      amount: 1194,
+      amountPaise: 119400,
+      currency: 'INR',
+      provider: 'RAZORPAY',
+      providerOrderId: 'order_rzp_sub_001',
+      status: 'PENDING',
+      idempotencyKey: 'idem-sub-001',
+    });
+
+    // Invalid signature -> failed payment, does NOT activate
+    const invalidVerify = await request(app)
+      .post('/api/v1/billing/subscription/verify')
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`)
+      .send({
+        provider: 'RAZORPAY',
+        providerOrderId: 'order_rzp_sub_001',
+        providerPaymentId: 'pay_rzp_bad',
+        providerSignature: '0'.repeat(64),
+      });
+    expect(invalidVerify.status).toBe(400);
+    expect(invalidVerify.body.error.code).toBe('INVALID_PAYMENT_SIGNATURE');
+
+    // Tenant isolation: another restaurant owner cannot verify restTrial's order
+    const crossTenantVerify = await request(app)
+      .post('/api/v1/billing/subscription/verify')
+      .set('Authorization', `Bearer ${restNoTrial.ownerToken}`)
+      .send({
+        provider: 'RAZORPAY',
+        providerOrderId: 'order_rzp_sub_001',
+        providerPaymentId: 'pay_rzp_001',
+        providerSignature: '0'.repeat(64),
+      });
+    expect(crossTenantVerify.status).toBe(404);
+
+    // Valid webhook activates SIX_MONTHS ₹1,194 subscription; duplicate webhook is deduplicated
+    pendingOrder.status = 'PENDING';
+    await pendingOrder.save();
+    const webhookBody = JSON.stringify({
+      event: 'payment.captured',
+      payload: { payment: { entity: { id: 'pay_rzp_sub_001', order_id: 'order_rzp_sub_001' } } },
+    });
+    const whSig = crypto
+      .createHmac('sha256', 'rzp_wh_secret')
+      .update(webhookBody)
+      .digest('hex');
+
+    const wh1 = await request(app)
+      .post('/api/v1/billing/subscription/webhooks/RAZORPAY')
+      .set('x-razorpay-signature', whSig)
+      .set('x-razorpay-event-id', 'evt_sub_001')
+      .set('Content-Type', 'application/json')
+      .send(webhookBody);
+    expect(wh1.status).toBe(200);
+    expect(wh1.body.data.deduplicated).toBe(false);
+
+    const activeAfterWh = await request(app)
+      .get('/api/v1/billing/subscription')
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`);
+    expect(activeAfterWh.body.data.subscription.status).toBe('ACTIVE');
+    expect(activeAfterWh.body.data.subscription.planCode).toBe('SIX_MONTHS');
+    expect(activeAfterWh.body.data.subscription.amount).toBe(1194);
+    const expiryAfterFirstPayment = new Date(activeAfterWh.body.data.subscription.expiryDate).getTime();
+
+    const wh2 = await request(app)
+      .post('/api/v1/billing/subscription/webhooks/RAZORPAY')
+      .set('x-razorpay-signature', whSig)
+      .set('x-razorpay-event-id', 'evt_sub_001')
+      .set('Content-Type', 'application/json')
+      .send(webhookBody);
+    expect(wh2.status).toBe(200);
+    expect(wh2.body.data.deduplicated).toBe(true);
+
+    // Renewal via signed client verification extends expiry further
+    await SubscriptionPayment.create({
+      restaurantId: restTrial.restaurantId,
+      planCode: 'MONTHLY',
+      planName: 'Monthly Plan',
+      billingDurationMonths: 1,
+      amount: 299,
+      amountPaise: 29900,
+      currency: 'INR',
+      provider: 'RAZORPAY',
+      providerOrderId: 'order_rzp_renew_002',
+      status: 'PENDING',
+      idempotencyKey: 'idem-sub-002',
+    });
+    const renewSig = crypto
+      .createHmac('sha256', 'rzp_test_secret')
+      .update('order_rzp_renew_002|pay_rzp_renew_002')
+      .digest('hex');
+    await request(app)
+      .post('/api/v1/billing/subscription/verify')
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`)
+      .send({
+        provider: 'RAZORPAY',
+        providerOrderId: 'order_rzp_renew_002',
+        providerPaymentId: 'pay_rzp_renew_002',
+        providerSignature: renewSig,
+      })
+      .expect(200);
+
+    const renewedSub = await request(app)
+      .get('/api/v1/billing/subscription')
+      .set('Authorization', `Bearer ${restTrial.ownerToken}`);
+    expect(new Date(renewedSub.body.data.subscription.expiryDate).getTime()).toBeGreaterThan(
+      expiryAfterFirstPayment
+    );
+
+    // Cancellation & audit verification
+    await request(app)
+      .post(`/api/v1/admin/subscriptions/${restTrial.restaurantId}/cancel`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ reason: 'Owner requested seasonal pause' })
+      .expect(200);
 
     const auditLogsRes = await request(app)
       .get('/api/v1/admin/audit-logs?action=admin.')
@@ -707,7 +927,7 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
         ownerName: 'Vikram Rao',
         ownerEmail: 'vikram@saffronpalace.com',
         ownerPassword: 'OwnerPassword123!',
-        planCode: 'ENTERPRISE',
+        planCode: 'SIX_MONTHS',
       });
     expect(createdRest.status).toBe(201);
     const createdRestId = createdRest.body.data.id as string;
@@ -732,7 +952,7 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
     expect(dash.status).toBe(200);
     expect(dash.body.data.metrics.totalRestaurants).toBeGreaterThanOrEqual(2);
     expect(dash.body.data.growthSeries).toHaveLength(6);
-    expect(dash.body.data.planDistribution).toHaveLength(4);
+    expect(dash.body.data.planDistribution).toHaveLength(3);
 
     await request(app)
       .get('/api/v1/admin/analytics?range=30d')

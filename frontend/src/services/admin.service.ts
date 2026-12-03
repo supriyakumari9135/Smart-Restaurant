@@ -26,7 +26,7 @@ export interface AdminDashboardData {
     revenue: number;
   }[];
   planDistribution: {
-    planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+    planCode: 'TRIAL' | 'MONTHLY' | 'SIX_MONTHS' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
     count: number;
     percentage: number;
   }[];
@@ -153,7 +153,7 @@ export const adminService = {
     ownerName: string;
     ownerEmail: string;
     ownerPassword?: string;
-    planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+    planCode: 'TRIAL' | 'MONTHLY' | 'SIX_MONTHS';
   }) {
     const res = await apiClient.post<ApiResponse<unknown>>('/admin/restaurants', payload);
     return res.data.data;
@@ -205,6 +205,63 @@ export const adminService = {
     return res.data.data ?? [];
   },
 
+  async getPlansDashboard() {
+    const res = await apiClient.get<
+      ApiResponse<SubscriptionPlanRecord[]> & {
+        meta?: {
+          currency: string;
+          comparison: {
+            currency: string;
+            monthlyPrice: number;
+            sixMonthMonthlyTotal: number;
+            sixMonthPrice: number;
+            sixMonthEffectiveMonthly: number;
+            savings: number;
+          };
+          freeTrialConfig: {
+            enabled: boolean;
+            durationDays: number;
+            activeTrialCount: number;
+            expiringSoonTrialCount: number;
+            expiredTrialCount: number;
+          };
+        };
+      }
+    >('/admin/plans');
+    return {
+      plans: res.data.data ?? [],
+      comparison: res.data.meta?.comparison,
+      freeTrialConfig: res.data.meta?.freeTrialConfig,
+    };
+  },
+
+  async getTrialConfig() {
+    const res = await apiClient.get<
+      ApiResponse<{
+        enabled: boolean;
+        durationDays: number;
+        activeTrialCount: number;
+        expiringSoonTrialCount: number;
+        expiredTrialCount: number;
+        updatedAt?: string;
+      }>
+    >('/admin/trial-config');
+    return res.data.data!;
+  },
+
+  async updateTrialConfig(payload: { enabled?: boolean; durationDays?: number }) {
+    const res = await apiClient.patch<
+      ApiResponse<{
+        enabled: boolean;
+        durationDays: number;
+        activeTrialCount: number;
+        expiringSoonTrialCount: number;
+        expiredTrialCount: number;
+      }>
+    >('/admin/trial-config', payload);
+    return res.data.data!;
+  },
+
   async upsertPlan(payload: Omit<SubscriptionPlanRecord, 'id'>): Promise<SubscriptionPlanRecord> {
     const res = await apiClient.post<ApiResponse<SubscriptionPlanRecord>>('/admin/plans', payload);
     return res.data.data!;
@@ -212,7 +269,13 @@ export const adminService = {
 
   async updatePlan(
     planId: string,
-    payload: Partial<Omit<SubscriptionPlanRecord, 'id'>>
+    payload: {
+      name?: string;
+      description?: string;
+      amount?: number;
+      isActive?: boolean;
+      features?: string[];
+    }
   ): Promise<SubscriptionPlanRecord> {
     const res = await apiClient.patch<ApiResponse<SubscriptionPlanRecord>>(
       `/admin/plans/${planId}`,
@@ -221,35 +284,109 @@ export const adminService = {
     return res.data.data!;
   },
 
-  async listSubscriptions() {
+  async listSubscriptions(params?: {
+    status?: string;
+    search?: string;
+    expiringWithinDays?: number;
+  }) {
     const res = await apiClient.get<
       ApiResponse<
         {
           id: string;
           restaurantId: { _id: string; name: string; slug: string; status: string } | string;
           planCode: string;
+          planName?: string;
+          amount?: number;
+          amountPaise?: number;
+          currency?: string;
+          billingDurationMonths?: number;
           billingCycle: string;
           status: string;
           startDate: string;
-          endDate?: string;
-          gracePeriodEndsAt?: string;
+          expiryDate?: string | null;
+          endDate?: string | null;
+          trialStartDate?: string | null;
+          trialEndDate?: string | null;
+          daysRemaining?: number;
+          paymentReference?: string | null;
+          autoRenew?: boolean;
           notes?: string | null;
+          updatedAt?: string;
         }[]
       >
-    >('/admin/subscriptions');
+    >('/admin/subscriptions', { params });
     return res.data.data ?? [];
+  },
+
+  async listSubscriptionPayments(params?: { page?: number; limit?: number; status?: string }) {
+    const res = await apiClient.get<
+      PaginatedApiResponse<{
+        id: string;
+        restaurant?: { _id?: string; name?: string; slug?: string } | null;
+        planCode: string;
+        planName: string;
+        billingDurationMonths: number;
+        amount: number;
+        amountPaise: number;
+        currency: string;
+        provider: string;
+        providerOrderId?: string | null;
+        providerPaymentId?: string | null;
+        status: string;
+        failureReason?: string | null;
+        paidAt?: string | null;
+        createdAt: string;
+      }> & {
+        meta?: {
+          page: number;
+          limit: number;
+          total: number;
+          totalPages: number;
+          totalCollectedInr?: number;
+          totalCollectedPaise?: number;
+        };
+      }
+    >('/admin/subscription-payments', { params });
+    return { items: res.data.data ?? [], meta: res.data.meta };
   },
 
   async assignSubscription(payload: {
     restaurantId: string;
-    planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
-    billingCycle: 'MONTHLY' | 'YEARLY';
-    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'GRACE_PERIOD' | 'CANCELLED' | 'EXPIRED';
+    planCode: 'MONTHLY' | 'SIX_MONTHS' | 'TRIAL';
+    billingCycle?: 'MONTHLY' | 'SIX_MONTHS' | 'TRIAL';
+    status: 'TRIALING' | 'ACTIVE' | 'EXPIRING' | 'EXPIRED' | 'CANCELLED' | 'PAST_DUE';
+    startDate?: string;
     endDate?: string;
-    gracePeriodDays?: number;
     notes?: string;
   }) {
     const res = await apiClient.post<ApiResponse<unknown>>('/admin/subscriptions/assign', payload);
+    return res.data.data;
+  },
+
+  async extendTrial(restaurantId: string, payload: { extraDays: number; reason: string }) {
+    const res = await apiClient.post<ApiResponse<unknown>>(
+      `/admin/subscriptions/${restaurantId}/extend-trial`,
+      payload
+    );
+    return res.data.data;
+  },
+
+  async extendPaidSubscription(
+    restaurantId: string,
+    payload: { extraDays: number; reason: string }
+  ) {
+    const res = await apiClient.post<ApiResponse<unknown>>(
+      `/admin/subscriptions/${restaurantId}/extend`,
+      payload
+    );
+    return res.data.data;
+  },
+
+  async cancelSubscription(restaurantId: string, payload: { reason: string }) {
+    const res = await apiClient.post<ApiResponse<unknown>>(
+      `/admin/subscriptions/${restaurantId}/cancel`,
+      payload
+    );
     return res.data.data;
   },
 

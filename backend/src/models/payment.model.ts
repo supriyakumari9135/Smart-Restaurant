@@ -46,7 +46,7 @@ const paymentSchema = new Schema<IPayment>(
     refundedAmount: { type: Number, required: true, default: 0, min: 0 },
     refundedAmountMinor: { type: Number, required: true, default: 0, min: 0 },
     refundReason: { type: String, trim: true, maxlength: 240 },
-    currency: { type: String, required: true, default: 'USD', trim: true, maxlength: 10 },
+    currency: { type: String, required: true, default: 'INR', trim: true, maxlength: 10 },
     status: {
       type: String,
       enum: PAYMENT_STATUSES,

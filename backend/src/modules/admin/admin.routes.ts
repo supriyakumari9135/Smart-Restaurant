@@ -12,9 +12,14 @@ import {
   adminListQuerySchema,
   assignRestaurantSubscription,
   assignSubscriptionSchema,
+  cancelRestaurantSubscription,
+  cancelSubscriptionAdminSchema,
   createAdminRestaurantSchema,
   createPlanSchema,
   createRestaurantByAdmin,
+  extendPaidSubscriptionAdmin,
+  extendSubscriptionSchema,
+  extendTrialSubscription,
   getAdminDashboard,
   getIntegrationsStatus,
   getNotificationsCenter,
@@ -22,12 +27,14 @@ import {
   getPlatformSettings,
   getRolesMatrix,
   getSystemHealthTelemetry,
+  getTrialConfig,
   listAdminAuditLogs,
   listAllRestaurants,
   listAllUsers,
   listPlans,
   listPlatformInvoices,
   listPlatformPayments,
+  listSubscriptionPayments,
   listSubscriptions,
   sendIntegrationTestEmail,
   testEmailSchema,
@@ -39,6 +46,8 @@ import {
   updateRestaurantOnboarding,
   updateRestaurantStatus,
   updateRestaurantStatusSchema,
+  updateTrialConfig,
+  updateTrialConfigSchema,
   updateUserStatus,
   updateUserStatusSchema,
   upsertOrCreatePlan,
@@ -103,9 +112,28 @@ adminRouter.patch(
 );
 
 adminRouter.get(
+  '/trial-config',
+  requirePermission(PERMISSIONS.ADMIN_SETTINGS_MANAGE),
+  getTrialConfig
+);
+
+adminRouter.patch(
+  '/trial-config',
+  requirePermission(PERMISSIONS.ADMIN_SETTINGS_MANAGE),
+  validateRequest({ body: updateTrialConfigSchema }),
+  updateTrialConfig
+);
+
+adminRouter.get(
   '/subscriptions',
   requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_READ),
   listSubscriptions
+);
+
+adminRouter.get(
+  '/subscription-payments',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_READ),
+  listSubscriptionPayments
 );
 
 adminRouter.post(
@@ -113,6 +141,27 @@ adminRouter.post(
   requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
   validateRequest({ body: assignSubscriptionSchema }),
   assignRestaurantSubscription
+);
+
+adminRouter.post(
+  '/subscriptions/:restaurantId/extend-trial',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  validateRequest({ body: extendSubscriptionSchema }),
+  extendTrialSubscription
+);
+
+adminRouter.post(
+  '/subscriptions/:restaurantId/extend',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  validateRequest({ body: extendSubscriptionSchema }),
+  extendPaidSubscriptionAdmin
+);
+
+adminRouter.post(
+  '/subscriptions/:restaurantId/cancel',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  validateRequest({ body: cancelSubscriptionAdminSchema }),
+  cancelRestaurantSubscription
 );
 
 adminRouter.get(

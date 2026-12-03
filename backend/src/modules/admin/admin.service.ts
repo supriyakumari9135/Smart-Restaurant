@@ -19,6 +19,7 @@ import { SubscriptionPlan, SubscriptionPlanCode } from '../../models/subscriptio
 import { auditService } from '../../services/audit.service';
 import { emailService } from '../../services/email.service';
 import { entitlementService } from '../../services/entitlement.service';
+import { addDays, addMonths, subscriptionService } from '../../services/subscription.service';
 import { paymentProviderService } from '../../services/paymentProvider.service';
 import { AppError } from '../../utils/AppError';
 import { hashPassword } from '../../utils/password';
@@ -188,7 +189,7 @@ export const adminService = {
       });
     }
 
-    const planCodes: SubscriptionPlanCode[] = ['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'];
+    const planCodes: SubscriptionPlanCode[] = ['TRIAL', 'MONTHLY', 'SIX_MONTHS'];
     const planCountMap = new Map(planDistAgg.map((p) => [p._id, p.count]));
     const denom = Math.max(1, totalRestaurants);
     const planDistribution = planCodes.map((code) => {
@@ -291,10 +292,16 @@ export const adminService = {
       }
 
       const plan = await SubscriptionPlan.findOne({ code: params.planCode }).session(session);
+      const platformSettings = await subscriptionService.getOrCreatePlatformSettings();
       const slug = await generateUniqueSlug(params.name);
       const now = new Date();
-      const endDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-      const graceEndsAt = new Date(endDate.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const isTrial = params.planCode === 'TRIAL';
+      const durationMonths =
+        params.planCode === 'SIX_MONTHS' ? 6 : params.planCode === 'MONTHLY' ? 1 : 0;
+      const endDate = isTrial
+        ? addDays(now, platformSettings.defaultTrialDays || 14)
+        : addMonths(now, durationMonths || 1);
+      const graceEndsAt = addDays(endDate, platformSettings.gracePeriodDays ?? 7);
 
       const restaurants = await Restaurant.create(
         [
@@ -341,24 +348,41 @@ export const adminService = {
         { session }
       );
 
-      if (plan) {
-        await Subscription.create(
-          [
-            {
-              restaurantId: restaurant._id,
-              planId: plan._id,
-              planCode: plan.code,
-              billingCycle: 'MONTHLY',
-              status: params.planCode === 'TRIAL' ? 'TRIALING' : 'ACTIVE',
-              startDate: now,
-              endDate,
-              gracePeriodEndsAt: graceEndsAt,
-              assignedBy: new mongoose.Types.ObjectId(params.actorUserId),
-            },
-          ],
-          { session }
-        );
-      }
+      await Subscription.create(
+        [
+          {
+            restaurantId: restaurant._id,
+            planId: plan?._id,
+            planCode: params.planCode,
+            planName:
+              plan?.name ??
+              (isTrial
+                ? `Free Trial (${platformSettings.defaultTrialDays} Days)`
+                : params.planCode === 'SIX_MONTHS'
+                  ? '6-Month Plan'
+                  : 'Monthly Plan'),
+            amount: isTrial ? 0 : plan?.amount ?? (params.planCode === 'SIX_MONTHS' ? 1194 : 299),
+            amountPaise:
+              isTrial ? 0 : plan?.amountPaise ?? (params.planCode === 'SIX_MONTHS' ? 119400 : 29900),
+            currency: 'INR',
+            billingDurationMonths: durationMonths,
+            billingCycle:
+              params.planCode === 'SIX_MONTHS'
+                ? 'SIX_MONTHS'
+                : isTrial
+                  ? 'TRIAL'
+                  : 'MONTHLY',
+            status: isTrial ? 'TRIALING' : 'ACTIVE',
+            startDate: now,
+            expiryDate: endDate,
+            endDate,
+            ...(isTrial ? { trialStartDate: now, trialEndDate: endDate } : {}),
+            gracePeriodEndsAt: graceEndsAt,
+            assignedBy: new mongoose.Types.ObjectId(params.actorUserId),
+          },
+        ],
+        { session }
+      );
 
       return { restaurant, owner };
     });

@@ -38,6 +38,7 @@ export const APP_ROUTES = {
   OWNER_SERVICE_REQUESTS: '/owner/service-requests',
   OWNER_BILLING: '/owner/billing',
   OWNER_PAYMENTS: '/owner/payments',
+  OWNER_SUBSCRIPTION: '/owner/subscription',
   OWNER_ANALYTICS: '/owner/analytics',
   OWNER_REVIEWS: '/owner/reviews',
   OWNER_WIFI: '/owner/wifi',

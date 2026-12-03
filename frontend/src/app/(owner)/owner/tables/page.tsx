@@ -23,7 +23,6 @@ import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
 import { SearchBar } from '@/components/common/search-bar';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -272,7 +271,7 @@ export default function OwnerTablesPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.TABLES_READ]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <PageHeader
             title="Table Management"
@@ -667,7 +666,7 @@ export default function OwnerTablesPage() {
             }}
           />
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

@@ -33,6 +33,7 @@ export const COLLECTIONS = {
   WIFI_SETTINGS: 'wifiSettings',
   SUBSCRIPTION_PLANS: 'subscriptionPlans',
   SUBSCRIPTIONS: 'subscriptions',
+  SUBSCRIPTION_PAYMENTS: 'subscriptionPayments',
   PLATFORM_SETTINGS: 'platformSettings',
 } as const;
 

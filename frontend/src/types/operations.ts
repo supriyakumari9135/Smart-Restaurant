@@ -359,15 +359,30 @@ export interface AnalyticsOverviewData {
   };
 }
 
+export type SaasPlanCode =
+  | 'MONTHLY'
+  | 'SIX_MONTHS'
+  | 'TRIAL'
+  | 'STARTER'
+  | 'GROWTH'
+  | 'ENTERPRISE';
+
 export interface SubscriptionPlanRecord {
   id: string;
-  code: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+  code: SaasPlanCode;
   name: string;
   description?: string;
+  amount: number;
+  amountPaise: number;
+  effectiveMonthlyAmount: number;
+  effectiveMonthlyPaise: number;
+  billingDurationMonths: number;
+  billingInterval: 'MONTHLY' | 'SIX_MONTHS' | 'TRIAL';
   monthlyPrice: number;
   yearlyPrice: number;
   currency: string;
-  limits: {
+  isBestValue?: boolean;
+  limits?: {
     maxStaffAccounts: number;
     maxTables: number;
     maxMenuItems: number;
@@ -383,14 +398,28 @@ export interface SubscriptionPlanRecord {
 export interface RestaurantEntitlementsData {
   subscription: {
     id: string;
-    planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
-    billingCycle: 'MONTHLY' | 'YEARLY';
-    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'GRACE_PERIOD' | 'CANCELLED' | 'EXPIRED';
+    planCode: SaasPlanCode;
+    planName?: string;
+    amount?: number;
+    currency?: string;
+    billingDurationMonths?: number;
+    billingCycle: 'MONTHLY' | 'SIX_MONTHS' | 'TRIAL' | 'YEARLY';
+    status:
+      | 'TRIALING'
+      | 'ACTIVE'
+      | 'EXPIRING'
+      | 'PAST_DUE'
+      | 'GRACE_PERIOD'
+      | 'CANCELLED'
+      | 'EXPIRED';
     startDate: string;
+    expiryDate?: string;
     endDate?: string;
+    trialStartDate?: string;
+    trialEndDate?: string;
     gracePeriodEndsAt?: string;
   } | null;
-  limits: SubscriptionPlanRecord['limits'];
+  limits?: SubscriptionPlanRecord['limits'];
   canCreateNewResources: boolean;
   inGracePeriod: boolean;
 }

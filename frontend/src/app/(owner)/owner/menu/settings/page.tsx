@@ -7,7 +7,6 @@ import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -260,9 +259,9 @@ export default function OwnerMenuSettingsPage() {
   if (settingsQuery.isLoading) {
     return (
       <ProtectedRoute requiredPermissions={[PERMISSIONS.MENU_READ]}>
-        <OwnerLayout>
+        <>
           <LoadingState label="Loading availability controls..." />
-        </OwnerLayout>
+        </>
       </ProtectedRoute>
     );
   }
@@ -270,13 +269,13 @@ export default function OwnerMenuSettingsPage() {
   if (settingsQuery.isError || !settingsQuery.data) {
     return (
       <ProtectedRoute requiredPermissions={[PERMISSIONS.MENU_READ]}>
-        <OwnerLayout>
+        <>
           <ErrorState
             title="Unable to load menu settings"
             message={extractApiErrorMessage(settingsQuery.error)}
             onRetry={() => void settingsQuery.refetch()}
           />
-        </OwnerLayout>
+        </>
       </ProtectedRoute>
     );
   }
@@ -285,7 +284,7 @@ export default function OwnerMenuSettingsPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.MENU_READ]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <PageHeader
             title="Menu & Kitchen Availability"
@@ -355,7 +354,7 @@ export default function OwnerMenuSettingsPage() {
             }}
           />
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

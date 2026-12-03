@@ -96,4 +96,118 @@ export const billingService = {
     );
     return res.data.data!;
   },
+
+  async getOwnerSubscription() {
+    const res = await apiClient.get<
+      ApiResponse<{
+        subscription: {
+          id: string;
+          restaurantId: string;
+          planCode: string;
+          planName: string;
+          amount: number;
+          amountPaise: number;
+          currency: string;
+          billingDurationMonths: number;
+          billingCycle: string;
+          status: string;
+          startDate: string;
+          expiryDate?: string | null;
+          nextRenewalDate?: string | null;
+          trialStartDate?: string | null;
+          trialEndDate?: string | null;
+          trialRemainingDays: number;
+          daysRemaining: number;
+          paymentReference?: string | null;
+          autoRenew: boolean;
+          notes?: string | null;
+        };
+        plans: {
+          id: string;
+          code: 'MONTHLY' | 'SIX_MONTHS';
+          name: string;
+          description?: string;
+          amount: number;
+          amountPaise: number;
+          effectiveMonthlyAmount: number;
+          billingDurationMonths: number;
+          currency: string;
+          isBestValue?: boolean;
+          features: string[];
+        }[];
+        comparison: {
+          currency: string;
+          monthlyPrice: number;
+          sixMonthMonthlyTotal: number;
+          sixMonthPrice: number;
+          sixMonthEffectiveMonthly: number;
+          savings: number;
+        };
+        freeTrialConfig: {
+          enabled: boolean;
+          durationDays: number;
+        };
+        bannerMessage: string | null;
+        paymentHistory: {
+          id: string;
+          planCode: string;
+          planName: string;
+          billingDurationMonths: number;
+          amount: number;
+          amountPaise: number;
+          currency: string;
+          provider: string;
+          providerOrderId?: string | null;
+          providerPaymentId?: string | null;
+          status: string;
+          failureReason?: string | null;
+          paidAt?: string | null;
+          createdAt: string;
+        }[];
+        paymentGatewayStatus: PaymentGatewayConfigStatus;
+      }>
+    >('/billing/subscription');
+    return res.data.data!;
+  },
+
+  async createSubscriptionCheckout(payload: {
+    planCode: 'MONTHLY' | 'SIX_MONTHS';
+    provider: OnlineGatewayProvider;
+    idempotencyKey?: string;
+  }) {
+    const res = await apiClient.post<
+      ApiResponse<{
+        payment: { id: string; providerOrderId?: string | null; amount: number; currency: string };
+        gatewayOrder: {
+          provider: OnlineGatewayProvider;
+          providerOrderId: string;
+          keyIdOrAppId?: string;
+          paymentSessionId?: string;
+          amountMinor: number;
+          currency: string;
+        };
+      }>
+    >('/billing/subscription/checkout', payload);
+    return res.data.data!;
+  },
+
+  async verifySubscriptionCheckout(payload: {
+    provider: OnlineGatewayProvider;
+    providerOrderId: string;
+    providerPaymentId: string;
+    providerSignature: string;
+  }) {
+    const res = await apiClient.post<ApiResponse<unknown>>(
+      '/billing/subscription/verify',
+      payload
+    );
+    return res.data.data!;
+  },
+
+  async cancelOwnerSubscription(reason: string) {
+    const res = await apiClient.post<ApiResponse<unknown>>('/billing/subscription/cancel', {
+      reason,
+    });
+    return res.data.data!;
+  },
 };

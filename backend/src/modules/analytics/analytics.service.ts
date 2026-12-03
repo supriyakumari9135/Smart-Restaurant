@@ -284,7 +284,7 @@ export const analyticsService = {
     return {
       range: params.range,
       period: { start, end },
-      currency: settings?.general?.currency ?? 'USD',
+      currency: settings?.general?.currency === 'USD' || !settings?.general?.currency ? 'INR' : settings.general.currency,
       kpis: {
         collectedPaidRevenue,
         grossOrderValue,

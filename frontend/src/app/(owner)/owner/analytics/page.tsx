@@ -50,7 +50,7 @@ export default function OwnerAnalyticsPage() {
   };
 
   const data = overviewQuery.data;
-  const currency = data?.currency ?? 'USD';
+  const currency = data?.currency ?? 'INR';
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.ANALYTICS_READ]}>

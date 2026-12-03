@@ -7,10 +7,25 @@ export type RestaurantStatus = (typeof RESTAURANT_STATUSES)[number];
 export const ONBOARDING_STATUSES = ['INCOMPLETE', 'COMPLETED'] as const;
 export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number];
 
-export const SUBSCRIPTION_PLANS = ['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'] as const;
+export const SUBSCRIPTION_PLANS = [
+  'NONE',
+  'TRIAL',
+  'MONTHLY',
+  'SIX_MONTHS',
+  'STARTER',
+  'GROWTH',
+  'ENTERPRISE',
+] as const;
 export type SubscriptionPlan = (typeof SUBSCRIPTION_PLANS)[number];
 
-export const SUBSCRIPTION_STATUSES = ['TRIALING', 'ACTIVE', 'PAST_DUE', 'CANCELLED'] as const;
+export const SUBSCRIPTION_STATUSES = [
+  'TRIALING',
+  'ACTIVE',
+  'EXPIRING',
+  'EXPIRED',
+  'PAST_DUE',
+  'CANCELLED',
+] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 export const WEEKDAYS = [

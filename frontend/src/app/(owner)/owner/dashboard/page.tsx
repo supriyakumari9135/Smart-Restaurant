@@ -58,7 +58,7 @@ export default function OwnerDashboardPage() {
   });
 
   const overview = overviewQuery.data;
-  const currency = overview?.currency ?? 'USD';
+  const currency = overview?.currency ?? 'INR';
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.RESTAURANT_READ]}>

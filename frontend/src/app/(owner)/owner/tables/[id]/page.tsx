@@ -22,7 +22,6 @@ import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -382,9 +381,9 @@ export default function OwnerTableDetailPage() {
   if (detailQuery.isLoading) {
     return (
       <ProtectedRoute requiredPermissions={[PERMISSIONS.TABLES_READ]}>
-        <OwnerLayout>
+        <>
           <LoadingState label="Loading table details..." />
-        </OwnerLayout>
+        </>
       </ProtectedRoute>
     );
   }
@@ -392,13 +391,13 @@ export default function OwnerTableDetailPage() {
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <ProtectedRoute requiredPermissions={[PERMISSIONS.TABLES_READ]}>
-        <OwnerLayout>
+        <>
           <ErrorState
             title="Unable to load table"
             message={extractApiErrorMessage(detailQuery.error)}
             onRetry={() => void detailQuery.refetch()}
           />
-        </OwnerLayout>
+        </>
       </ProtectedRoute>
     );
   }
@@ -409,7 +408,7 @@ export default function OwnerTableDetailPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.TABLES_READ]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <PageHeader
             title={`Table ${table.tableNumber} — ${table.displayName}`}
@@ -845,7 +844,7 @@ export default function OwnerTableDetailPage() {
             </DialogContent>
           </Dialog>
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

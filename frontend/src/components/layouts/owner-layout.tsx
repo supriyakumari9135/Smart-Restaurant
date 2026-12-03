@@ -225,6 +225,12 @@ export function OwnerLayout({
           href: APP_ROUTES.OWNER_PAYMENTS,
           icon: CreditCard,
           accentColor: 'purple',
+        },
+        {
+          label: 'Subscription',
+          href: APP_ROUTES.OWNER_SUBSCRIPTION,
+          icon: Sparkles,
+          accentColor: 'orange',
         }
       );
     }
@@ -298,8 +304,8 @@ export function OwnerLayout({
     ];
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] text-[#111827]">
-      <div className="print:hidden flex">
+    <div className="flex h-screen overflow-hidden bg-[#F8FAFC] text-[#111827] print:h-auto print:overflow-visible">
+      <div className="print:hidden flex h-full shrink-0">
         <Sidebar
           items={navItems}
           subtitle={activeMembership?.restaurantName ?? 'Owner Suite'}
@@ -319,7 +325,7 @@ export function OwnerLayout({
         />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto print:overflow-visible">
         <div className="print:hidden">
           <Header
             leftSlot={<Breadcrumb items={resolvedBreadcrumbs} />}

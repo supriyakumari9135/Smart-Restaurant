@@ -4,12 +4,23 @@ import { HTTP_STATUS } from '../../constants/httpStatus';
 import { AuditLog } from '../../models/auditLog.model';
 import { RefreshSession } from '../../models/refreshSession.model';
 import { RESTAURANT_STATUSES, Restaurant } from '../../models/restaurant.model';
-import { BILLING_CYCLES, SAAS_SUBSCRIPTION_STATUSES, Subscription } from '../../models/subscription.model';
-import { SUBSCRIPTION_PLAN_CODES, SubscriptionPlan } from '../../models/subscriptionPlan.model';
+import {
+  BILLING_CYCLES,
+  SAAS_SUBSCRIPTION_STATUSES,
+} from '../../models/subscription.model';
+import {
+  ACTIVE_PAID_PLAN_CODES,
+  SUBSCRIPTION_PLAN_CODES,
+  SubscriptionPlan,
+} from '../../models/subscriptionPlan.model';
 import { ACCOUNT_STATUSES, IUser, User } from '../../models/user.model';
 import { auditService } from '../../services/audit.service';
 import { emailService } from '../../services/email.service';
 import { entitlementService } from '../../services/entitlement.service';
+import {
+  serializeSubscriptionPlan,
+  subscriptionService,
+} from '../../services/subscription.service';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { assertValidObjectId } from '../../utils/sanitize';
@@ -265,35 +276,45 @@ export const updateUserStatus = asyncHandler(
 );
 
 export const createPlanSchema = z.object({
-  code: z.enum(SUBSCRIPTION_PLAN_CODES),
+  code: z.enum(ACTIVE_PAID_PLAN_CODES),
   name: z.string().trim().min(2).max(80),
-  description: z.string().trim().min(2).max(300),
-  monthlyPrice: z.coerce.number().min(0),
-  yearlyPrice: z.coerce.number().min(0),
-  currency: z.string().trim().min(3).max(6).default('USD'),
-  limits: z.object({
-    maxTables: z.coerce.number().int().min(1),
-    maxMenuItems: z.coerce.number().int().min(1),
-    maxStaffAccounts: z.coerce.number().int().min(1),
-    maxBranches: z.coerce.number().int().min(1).optional(),
-    maxMonthlyOrders: z.coerce.number().int().min(1).optional(),
-    analyticsEnabled: z.boolean().optional(),
-    onlinePaymentsEnabled: z.boolean().optional(),
-  }),
+  description: z.string().trim().min(2).max(300).optional(),
+  amount: z.coerce.number().min(1),
+  currency: z.literal('INR').default('INR'),
   features: z.array(z.string().trim().min(1)).default([]),
   isActive: z.boolean().default(true),
 });
 
-export const updatePlanSchema = createPlanSchema.partial();
+export const updatePlanSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  description: z.string().trim().min(2).max(300).optional(),
+  amount: z.coerce.number().min(1).optional(),
+  isActive: z.boolean().optional(),
+  features: z.array(z.string().trim().min(1)).optional(),
+});
+
+export const updateTrialConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  durationDays: z.coerce.number().int().min(1).max(365).optional(),
+});
 
 export const assignSubscriptionSchema = z.object({
   restaurantId: z.string().trim().min(1),
   planCode: z.enum(SUBSCRIPTION_PLAN_CODES),
-  billingCycle: z.enum(BILLING_CYCLES).default('MONTHLY'),
+  billingCycle: z.enum(BILLING_CYCLES).optional(),
   status: z.enum(SAAS_SUBSCRIPTION_STATUSES).default('ACTIVE'),
+  startDate: z.string().trim().optional(),
   endDate: z.string().trim().optional(),
-  gracePeriodDays: z.coerce.number().int().min(0).max(90).default(7),
   notes: z.string().trim().max(400).optional(),
+});
+
+export const extendSubscriptionSchema = z.object({
+  extraDays: z.coerce.number().int().min(1).max(3650),
+  reason: z.string().trim().min(3).max(300),
+});
+
+export const cancelSubscriptionAdminSchema = z.object({
+  reason: z.string().trim().min(3).max(300),
 });
 
 export const updatePlatformSettingsSchema = z.object({
@@ -312,32 +333,52 @@ export const adminAuditLogsQuerySchema = z.object({
 });
 
 export const listPlans = asyncHandler(async (_req: Request, res: Response): Promise<void> => {
-  await entitlementService.ensureDefaultPlans();
-  const plans = await SubscriptionPlan.find().sort({ monthlyPrice: 1 }).lean();
+  const [plans, comparison, freeTrialConfig] = await Promise.all([
+    subscriptionService.ensureInrPlans(),
+    subscriptionService.getPlanComparison(),
+    subscriptionService.getFreeTrialConfig(),
+  ]);
 
   res.status(HTTP_STATUS.OK).json({
     success: true,
-    message: 'Subscription plans fetched successfully.',
-    data: plans.map((p) => ({
-      id: p._id.toString(),
-      code: p.code,
-      name: p.name,
-      description: p.description,
-      monthlyPrice: p.monthlyPrice,
-      yearlyPrice: p.yearlyPrice,
-      currency: p.currency,
-      limits: p.limits,
-      features: p.features,
-      isActive: p.isActive,
-    })),
+    message: 'INR subscription plans fetched successfully.',
+    data: plans.map(serializeSubscriptionPlan),
+    meta: {
+      currency: 'INR',
+      comparison,
+      freeTrialConfig,
+    },
   });
 });
 
 export const upsertOrCreatePlan = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
+    const amount = Number(req.body.amount);
+    const amountPaise = Math.round(amount * 100);
+    const isSixMonths = req.body.code === 'SIX_MONTHS';
+    const billingDurationMonths = isSixMonths ? 6 : 1;
+    const effectiveMonthlyAmount = isSixMonths ? Math.round(amount / 6) : amount;
+
     const plan = await SubscriptionPlan.findOneAndUpdate(
       { code: req.body.code },
-      { $set: req.body },
+      {
+        $set: {
+          name: req.body.name,
+          description: req.body.description,
+          amount,
+          amountPaise,
+          effectiveMonthlyAmount,
+          effectiveMonthlyPaise: Math.round(effectiveMonthlyAmount * 100),
+          billingDurationMonths,
+          billingInterval: isSixMonths ? 'SIX_MONTHS' : 'MONTHLY',
+          monthlyPrice: effectiveMonthlyAmount,
+          yearlyPrice: isSixMonths ? amount : amount * 12,
+          currency: 'INR',
+          isBestValue: isSixMonths,
+          features: req.body.features ?? [],
+          isActive: req.body.isActive ?? true,
+        },
+      },
       { upsert: true, new: true }
     );
 
@@ -346,175 +387,212 @@ export const upsertOrCreatePlan = asyncHandler(
       action: 'admin.plan_upserted',
       targetType: 'SubscriptionPlan',
       targetId: plan._id,
-      metadata: { code: plan.code, monthlyPrice: plan.monthlyPrice, limits: plan.limits },
+      metadata: { code: plan.code, amount: plan.amount, amountPaise: plan.amountPaise, currency: 'INR' },
     });
 
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
       message: 'Subscription plan saved successfully.',
-      data: {
-        id: plan._id.toString(),
-        code: plan.code,
-        name: plan.name,
-        description: plan.description,
-        monthlyPrice: plan.monthlyPrice,
-        yearlyPrice: plan.yearlyPrice,
-        currency: plan.currency,
-        limits: plan.limits,
-        features: plan.features,
-        isActive: plan.isActive,
-      },
+      data: serializeSubscriptionPlan(plan),
     });
   }
 );
 
 export const updatePlan = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const planId = assertValidObjectId(String(req.params.id), 'plan ID');
-  const plan = await SubscriptionPlan.findByIdAndUpdate(planId, { $set: req.body }, { new: true });
-
-  if (!plan) {
+  const existing = await SubscriptionPlan.findById(planId);
+  if (!existing) {
     throw new AppError('Subscription plan not found', HTTP_STATUS.NOT_FOUND, 'PLAN_NOT_FOUND');
   }
+
+  const updateSet: Record<string, unknown> = {};
+  if (req.body.name !== undefined) updateSet.name = req.body.name;
+  if (req.body.description !== undefined) updateSet.description = req.body.description;
+  if (req.body.isActive !== undefined) updateSet.isActive = req.body.isActive;
+  if (req.body.features !== undefined) updateSet.features = req.body.features;
+  if (req.body.amount !== undefined) {
+    const amount = Number(req.body.amount);
+    const months = existing.billingDurationMonths || (existing.code === 'SIX_MONTHS' ? 6 : 1);
+    const effective = months > 0 ? Math.round(amount / months) : amount;
+    updateSet.amount = amount;
+    updateSet.amountPaise = Math.round(amount * 100);
+    updateSet.effectiveMonthlyAmount = effective;
+    updateSet.effectiveMonthlyPaise = Math.round(effective * 100);
+    updateSet.monthlyPrice = effective;
+    updateSet.yearlyPrice = existing.code === 'SIX_MONTHS' ? amount : amount * 12;
+  }
+  updateSet.currency = 'INR';
+
+  const plan = await SubscriptionPlan.findByIdAndUpdate(planId, { $set: updateSet }, { new: true });
 
   await auditService.record({
     actorUserId: req.auth!.userId,
     action: 'admin.plan_updated',
     targetType: 'SubscriptionPlan',
-    targetId: plan._id,
-    metadata: { code: plan.code, limits: plan.limits },
+    targetId: existing._id,
+    metadata: { code: existing.code, updated: updateSet },
   });
 
   res.status(HTTP_STATUS.OK).json({
     success: true,
     message: 'Subscription plan updated successfully.',
-    data: {
-      id: plan._id.toString(),
-      code: plan.code,
-      name: plan.name,
-      description: plan.description,
-      monthlyPrice: plan.monthlyPrice,
-      yearlyPrice: plan.yearlyPrice,
-      currency: plan.currency,
-      limits: plan.limits,
-      features: plan.features,
-      isActive: plan.isActive,
-    },
+    data: serializeSubscriptionPlan(plan!),
   });
 });
 
+export const getTrialConfig = asyncHandler(async (_req: Request, res: Response): Promise<void> => {
+  const config = await subscriptionService.getFreeTrialConfig();
+  res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'Free trial configuration fetched successfully.',
+    data: config,
+  });
+});
+
+export const updateTrialConfig = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const config = await subscriptionService.updateFreeTrialConfig({
+      enabled: req.body.enabled,
+      durationDays: req.body.durationDays,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Free trial configuration updated successfully.',
+      data: config,
+    });
+  }
+);
+
 export const listSubscriptions = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
-    await entitlementService.ensureDefaultPlans();
-    const subscriptions = await Subscription.find()
-      .populate('restaurantId', 'name slug status')
-      .populate('planId', 'code name monthlyPrice yearlyPrice limits')
-      .sort({ updatedAt: -1 })
-      .limit(100)
-      .lean();
+  async (req: Request, res: Response): Promise<void> => {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const search = req.query.search ? String(req.query.search) : undefined;
+    const expiringWithinDays = req.query.expiringWithinDays
+      ? Number(req.query.expiringWithinDays)
+      : undefined;
+
+    const data = await subscriptionService.listAdminSubscriptions({
+      status,
+      search,
+      expiringWithinDays: Number.isFinite(expiringWithinDays) ? expiringWithinDays : undefined,
+    });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
       message: 'Subscriptions fetched successfully.',
-      data: subscriptions.map((s) => ({
-        id: s._id.toString(),
-        restaurantId: s.restaurantId,
-        planId: s.planId,
-        planCode: s.planCode,
-        billingCycle: s.billingCycle,
-        status: s.status,
-        startDate: s.startDate,
-        endDate: s.endDate,
-        gracePeriodEndsAt: s.gracePeriodEndsAt,
-        notes: s.notes ?? null,
-        updatedAt: s.updatedAt,
-      })),
+      data,
     });
   }
 );
 
 export const assignRestaurantSubscription = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    await entitlementService.ensureDefaultPlans();
     const restObjId = assertValidObjectId(req.body.restaurantId, 'restaurantId');
-    const [restaurant, plan] = await Promise.all([
-      Restaurant.findById(restObjId),
-      SubscriptionPlan.findOne({ code: req.body.planCode }),
-    ]);
-
-    if (!restaurant) {
-      throw new AppError('Restaurant not found', HTTP_STATUS.NOT_FOUND, 'RESTAURANT_NOT_FOUND');
-    }
-    if (!plan) {
-      throw new AppError('Subscription plan not found', HTTP_STATUS.NOT_FOUND, 'PLAN_NOT_FOUND');
-    }
-
-    const startDate = new Date();
-    const endDate = req.body.endDate
-      ? new Date(req.body.endDate)
-      : new Date(
-          startDate.getTime() +
-            (req.body.billingCycle === 'YEARLY' ? 365 : 30) * 24 * 60 * 60 * 1000
-        );
-    const gracePeriodEndsAt = new Date(
-      endDate.getTime() + (req.body.gracePeriodDays ?? 7) * 24 * 60 * 60 * 1000
-    );
-
-    const subscription = await Subscription.findOneAndUpdate(
-      { restaurantId: restObjId },
-      {
-        $set: {
-          planId: plan._id,
-          planCode: plan.code,
-          billingCycle: req.body.billingCycle,
-          status: req.body.status,
-          startDate,
-          endDate,
-          gracePeriodEndsAt,
-          assignedBy: req.auth!.userId,
-          notes: req.body.notes,
-        },
-      },
-      { upsert: true, new: true }
-    );
-
-    // Sync lightweight Restaurant.subscription summary safely
-    restaurant.subscription = {
-      plan: plan.code,
-      status:
-        req.body.status === 'ACTIVE'
-          ? 'ACTIVE'
-          : req.body.status === 'TRIALING'
-            ? 'TRIALING'
-            : 'CANCELLED',
-      startDate,
-      expiryDate: endDate,
-    };
-    await restaurant.save();
-
-    await auditService.record({
+    const subscription = await subscriptionService.assignManualSubscription({
+      restaurantId: restObjId.toString(),
+      planCode: req.body.planCode,
+      status: req.body.status,
+      startDate: req.body.startDate ? new Date(req.body.startDate) : undefined,
+      endDate: req.body.endDate ? new Date(req.body.endDate) : undefined,
+      notes: req.body.notes,
       actorUserId: req.auth!.userId,
-      restaurantId: restObjId,
-      action: 'admin.subscription_assigned',
-      targetType: 'Subscription',
-      targetId: subscription._id,
-      metadata: {
-        planCode: plan.code,
-        status: subscription.status,
-        endDate,
-      },
     });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      message: `Assigned ${plan.name} plan (${subscription.status}) to ${restaurant.name}.`,
+      message: `Assigned ${subscription.planName} (${subscription.status}) successfully.`,
       data: {
         id: subscription._id.toString(),
-        restaurantId: restaurant._id.toString(),
+        restaurantId: subscription.restaurantId.toString(),
         planCode: subscription.planCode,
+        planName: subscription.planName,
+        amount: subscription.amount,
+        amountPaise: subscription.amountPaise,
+        currency: subscription.currency,
         status: subscription.status,
         billingCycle: subscription.billingCycle,
+        startDate: subscription.startDate,
+        expiryDate: subscription.expiryDate ?? subscription.endDate,
         endDate: subscription.endDate,
-        gracePeriodEndsAt: subscription.gracePeriodEndsAt,
+      },
+    });
+  }
+);
+
+export const extendTrialSubscription = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const restObjId = assertValidObjectId(String(req.params.restaurantId), 'restaurantId');
+    const sub = await subscriptionService.extendTrial({
+      restaurantId: restObjId.toString(),
+      extraDays: Number(req.body.extraDays),
+      reason: String(req.body.reason),
+      actorUserId: req.auth!.userId,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: `Free trial extended by ${req.body.extraDays} day(s).`,
+      data: sub,
+    });
+  }
+);
+
+export const extendPaidSubscriptionAdmin = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const restObjId = assertValidObjectId(String(req.params.restaurantId), 'restaurantId');
+    const sub = await subscriptionService.extendPaidSubscription({
+      restaurantId: restObjId.toString(),
+      extraDays: Number(req.body.extraDays),
+      reason: String(req.body.reason),
+      actorUserId: req.auth!.userId,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: `Subscription extended by ${req.body.extraDays} day(s).`,
+      data: sub,
+    });
+  }
+);
+
+export const cancelRestaurantSubscription = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const restObjId = assertValidObjectId(String(req.params.restaurantId), 'restaurantId');
+    const sub = await subscriptionService.cancelSubscription({
+      restaurantId: restObjId.toString(),
+      reason: String(req.body.reason),
+      actorUserId: req.auth!.userId,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Subscription cancelled.',
+      data: sub,
+    });
+  }
+);
+
+export const listSubscriptionPayments = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const page = Math.max(1, Number(req.query.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
+    const status = req.query.status ? String(req.query.status) : undefined;
+
+    const result = await subscriptionService.listAdminSubscriptionPayments({
+      page,
+      limit,
+      status,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Subscription payments fetched successfully.',
+      data: result.items,
+      meta: {
+        ...result.meta,
+        totalCollectedInr: result.totalCollectedInr,
+        totalCollectedPaise: result.totalCollectedPaise,
       },
     });
   }

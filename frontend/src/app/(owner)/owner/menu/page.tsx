@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -139,7 +138,7 @@ export default function OwnerMenuDashboardPage() {
     onError: (err) => setFeedback({ type: 'error', text: extractApiErrorMessage(err) }),
   });
 
-  const currency = restaurantSettingsQuery.data?.general?.currency ?? 'USD';
+  const currency = restaurantSettingsQuery.data?.general?.currency ?? 'INR';
   const menuState = settingsQuery.data;
   const stats = itemsQuery.data?.stats ?? {
     totalItems: 0,
@@ -154,7 +153,7 @@ export default function OwnerMenuDashboardPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.MENU_READ]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <PageHeader
             title="Digital Menu Studio"
@@ -303,7 +302,7 @@ export default function OwnerMenuDashboardPage() {
             </div>
           )}
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

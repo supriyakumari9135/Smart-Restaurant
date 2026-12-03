@@ -53,10 +53,10 @@ const restaurantSettingsSchema = new Schema<IRestaurantSettings>(
     },
     general: {
       displayName: { type: String, trim: true, maxlength: 140 },
-      timezone: { type: String, default: 'America/New_York', trim: true },
-      currency: { type: String, default: 'USD', trim: true, maxlength: 10 },
+      timezone: { type: String, default: 'Asia/Kolkata', trim: true },
+      currency: { type: String, default: 'INR', trim: true, maxlength: 10 },
       language: { type: String, default: 'en', trim: true, maxlength: 20 },
-      defaultCountry: { type: String, default: 'United States', trim: true, maxlength: 100 },
+      defaultCountry: { type: String, default: 'India', trim: true, maxlength: 100 },
     },
     dining: {
       defaultTableCapacity: { type: Number, default: 4, min: 1, max: 50 },

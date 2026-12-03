@@ -8,8 +8,8 @@ export interface RestaurantPreviewMeta {
 
 export const SAMPLE_RESTAURANT: RestaurantPreviewMeta = {
   name: 'Saffron & Oak Kitchen',
-  branch: 'Downtown Flagship',
+  branch: 'Indiranagar Flagship',
   tagline: 'Wood-Fired Classics & Craft Plates',
-  currency: 'USD',
-  timezone: 'America/New_York',
+  currency: 'INR',
+  timezone: 'Asia/Kolkata',
 };

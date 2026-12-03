@@ -12,7 +12,7 @@ import { AddonGroupItem, AddonOptionItem, AddonSelectionType } from '@/types/pha
 
 export function AddonSelectorPreview({
   groups,
-  currency = 'USD',
+  currency = 'INR',
 }: {
   groups: {
     id: string;

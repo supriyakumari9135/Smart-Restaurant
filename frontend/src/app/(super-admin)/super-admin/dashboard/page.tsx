@@ -55,8 +55,10 @@ import { adminService } from '@/services/admin.service';
 
 const PLAN_COLORS: Record<string, string> = {
   TRIAL: '#F59E0B',
-  STARTER: '#2563EB',
-  GROWTH: '#10B981',
+  MONTHLY: '#2563EB',
+  SIX_MONTHS: '#10B981',
+  STARTER: '#6366F1',
+  GROWTH: '#14B8A6',
   ENTERPRISE: '#8B5CF6',
 };
 
@@ -138,8 +140,8 @@ export default function SuperAdminDashboardPage() {
   const [ownerPassword, setOwnerPassword] = React.useState('');
   const [city, setCity] = React.useState('Bengaluru');
   const [street, setStreet] = React.useState('100 Feet Road');
-  const [planCode, setPlanCode] = React.useState<'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE'>(
-    'GROWTH'
+  const [planCode, setPlanCode] = React.useState<'TRIAL' | 'MONTHLY' | 'SIX_MONTHS'>(
+    'TRIAL'
   );
 
   const dashboardQuery = useQuery({
@@ -722,14 +724,13 @@ export default function SuperAdminDashboardPage() {
                 <select
                   value={planCode}
                   onChange={(e) =>
-                    setPlanCode(e.target.value as 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE')
+                    setPlanCode(e.target.value as 'TRIAL' | 'MONTHLY' | 'SIX_MONTHS')
                   }
                   className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
                 >
-                  <option value="TRIAL">TRIAL</option>
-                  <option value="STARTER">STARTER</option>
-                  <option value="GROWTH">GROWTH</option>
-                  <option value="ENTERPRISE">ENTERPRISE</option>
+                  <option value="TRIAL">Free Trial</option>
+                  <option value="MONTHLY">Monthly Plan (₹299)</option>
+                  <option value="SIX_MONTHS">6-Month Plan (₹1,194)</option>
                 </select>
               </div>
             </div>

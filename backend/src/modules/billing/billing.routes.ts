@@ -8,6 +8,16 @@ import {
 import { validateRequest } from '../../middleware/validate';
 import { generateBill, getBillById, listBills, settleCashBill } from './billing.controller';
 import { generateBillSchema, listBillsQuerySchema, settleCashBillSchema } from './billing.validation';
+import {
+  cancelOwnerSubscription,
+  cancelOwnerSubscriptionSchema,
+  createSubscriptionCheckout,
+  createSubscriptionCheckoutSchema,
+  getOwnerSubscription,
+  handleSubscriptionWebhook,
+  verifySubscriptionCheckout,
+  verifySubscriptionCheckoutSchema,
+} from './subscription.controller';
 
 const billingRouter = Router();
 
@@ -45,5 +55,42 @@ billingRouter.post(
   validateRequest({ body: settleCashBillSchema }),
   settleCashBill
 );
+
+billingRouter.get(
+  '/subscription',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.RESTAURANT_READ),
+  getOwnerSubscription
+);
+
+billingRouter.post(
+  '/subscription/checkout',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.BILLING_MANAGE),
+  validateRequest({ body: createSubscriptionCheckoutSchema }),
+  createSubscriptionCheckout
+);
+
+billingRouter.post(
+  '/subscription/verify',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.BILLING_MANAGE),
+  validateRequest({ body: verifySubscriptionCheckoutSchema }),
+  verifySubscriptionCheckout
+);
+
+billingRouter.post(
+  '/subscription/cancel',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.BILLING_MANAGE),
+  validateRequest({ body: cancelOwnerSubscriptionSchema }),
+  cancelOwnerSubscription
+);
+
+billingRouter.post('/subscription/webhooks/:provider', handleSubscriptionWebhook);
 
 export { billingRouter };

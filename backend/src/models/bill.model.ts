@@ -91,7 +91,7 @@ const billSchema = new Schema<IBill>(
     paidAmountMinor: { type: Number, required: true, default: 0, min: 0 },
     refundedAmount: { type: Number, required: true, default: 0, min: 0 },
     refundedAmountMinor: { type: Number, required: true, default: 0, min: 0 },
-    currency: { type: String, required: true, default: 'USD', trim: true, maxlength: 10 },
+    currency: { type: String, required: true, default: 'INR', trim: true, maxlength: 10 },
     paymentStatus: {
       type: String,
       enum: PAYMENT_STATUSES,

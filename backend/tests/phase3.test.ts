@@ -129,10 +129,10 @@ describe('Phase 3: Restaurant Profile, Settings, Tables, Dining Sections, Sessio
       .send({
         general: {
           displayName: 'Saffron Bistro Flagship',
-          timezone: 'America/Chicago',
-          currency: 'USD',
+          timezone: 'Asia/Kolkata',
+          currency: 'INR',
           language: 'en',
-          defaultCountry: 'United States',
+          defaultCountry: 'India',
         },
         dining: {
           defaultTableCapacity: 4,

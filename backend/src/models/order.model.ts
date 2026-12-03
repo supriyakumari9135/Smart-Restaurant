@@ -291,7 +291,7 @@ const orderSchema = new Schema<IOrder>(
     currency: {
       type: String,
       required: true,
-      default: 'USD',
+      default: 'INR',
       trim: true,
       maxlength: 10,
     },

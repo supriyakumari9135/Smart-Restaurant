@@ -139,7 +139,10 @@ export const publicMenuService = {
         coverImage: restaurant.coverImage ?? restaurant.branding?.coverImageUrl ?? null,
         restaurantType: restaurant.restaurantType,
         description: restaurant.description ?? null,
-        currency: restaurantSettings?.general?.currency ?? 'USD',
+        currency:
+          restaurantSettings?.general?.currency === 'USD' || !restaurantSettings?.general?.currency
+            ? 'INR'
+            : restaurantSettings.general.currency,
         branding: {
           primaryColor: restaurant.branding?.primaryColor ?? '#2563EB',
           secondaryColor: restaurant.branding?.secondaryColor ?? '#8B5CF6',

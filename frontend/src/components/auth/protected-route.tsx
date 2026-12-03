@@ -1,12 +1,28 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import * as React from 'react';
 import { LoadingState } from '@/components/common/loading-state';
 import { Permission } from '@/constants/permissions';
 import { UserRole } from '@/constants/roles';
 import { APP_ROUTES } from '@/constants/routes';
 import { useAuth } from '@/lib/auth-provider';
+
+function resolveLoginPortalForPath(pathname: string, requireSuperAdmin: boolean): string {
+  if (requireSuperAdmin || pathname.startsWith('/super-admin')) {
+    return APP_ROUTES.LOGIN_SUPER_ADMIN;
+  }
+  if (pathname.startsWith('/kitchen')) {
+    return APP_ROUTES.LOGIN_KITCHEN;
+  }
+  if (pathname.startsWith('/staff')) {
+    return APP_ROUTES.LOGIN_STAFF;
+  }
+  if (pathname.startsWith('/owner')) {
+    return APP_ROUTES.LOGIN_OWNER;
+  }
+  return APP_ROUTES.LOGIN;
+}
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -24,6 +40,7 @@ export function ProtectedRoute({
   requireSuperAdmin = false,
 }: ProtectedRouteProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const {
     isAuthenticated,
     isBootstrapping,
@@ -41,7 +58,12 @@ export function ProtectedRoute({
     }
 
     if (!isAuthenticated || !user) {
-      router.replace(APP_ROUTES.LOGIN);
+      const portal = resolveLoginPortalForPath(pathname, requireSuperAdmin);
+      const nextParam =
+        pathname && !pathname.startsWith('/login')
+          ? `?next=${encodeURIComponent(pathname)}`
+          : '';
+      router.replace(`${portal}${nextParam}`);
       return;
     }
 
@@ -85,6 +107,7 @@ export function ProtectedRoute({
     requiredPermissions,
     role,
     hasPermission,
+    pathname,
     router,
   ]);
 

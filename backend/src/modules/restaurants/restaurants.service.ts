@@ -155,10 +155,10 @@ export const restaurantsService = {
         restaurantId: restaurantObjectId,
         general: {
           displayName: restaurant?.displayName ?? restaurant?.name,
-          timezone: restaurant?.operatingTimezone ?? 'America/New_York',
-          currency: 'USD',
+          timezone: restaurant?.operatingTimezone ?? 'Asia/Kolkata',
+          currency: 'INR',
           language: 'en',
-          defaultCountry: restaurant?.address?.country ?? 'United States',
+          defaultCountry: restaurant?.address?.country ?? 'India',
         },
       });
     }

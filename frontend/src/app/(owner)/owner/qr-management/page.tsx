@@ -18,7 +18,6 @@ import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
 import { SearchBar } from '@/components/common/search-bar';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -166,7 +165,7 @@ export default function OwnerQrManagementPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.QR_MANAGE]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <div className="print:hidden space-y-6">
             <PageHeader
@@ -447,7 +446,7 @@ export default function OwnerQrManagementPage() {
             </DialogContent>
           </Dialog>
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

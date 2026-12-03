@@ -26,6 +26,7 @@ import { extractApiErrorMessage } from '@/lib/api-client';
 import { resolvePostAuthRoute, useAuth } from '@/lib/auth-provider';
 import { LoginFormValues, loginFormSchema } from '@/lib/validators';
 import { authService } from '@/services/auth.service';
+import { useAuthStore } from '@/stores/auth-store';
 import { AuthSessionPayload } from '@/types/auth';
 
 export type LoginRolePortal = 'ALL' | 'OWNER' | 'KITCHEN' | 'STAFF' | 'SUPER_ADMIN';
@@ -42,6 +43,13 @@ interface RolePortalConfig {
   icon: React.ComponentType<{ className?: string }>;
   allowedCheck: (session: AuthSessionPayload) => boolean;
   mismatchMessage: string;
+}
+
+function hasAnyMatchingRole(session: AuthSessionPayload, allowed: string[]): boolean {
+  if (session.activeMembership) {
+    return allowed.includes(session.activeMembership.role);
+  }
+  return session.memberships.some((m) => allowed.includes(m.role));
 }
 
 const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
@@ -72,9 +80,9 @@ const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
     icon: Building2,
     allowedCheck: (s) =>
       !s.user.isSuperAdmin &&
-      ['OWNER', 'MANAGER'].includes(
-        s.activeMembership?.role ?? s.memberships[0]?.role ?? ''
-      ),
+      (hasAnyMatchingRole(s, ['OWNER', 'MANAGER']) ||
+        Boolean(s.requiresOnboarding) ||
+        s.memberships.length === 0),
     mismatchMessage:
       'This portal is for Restaurant Owners and Managers. Please use your assigned role login page.',
   },
@@ -90,10 +98,7 @@ const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
     subheading: 'Sign in to open the live Kitchen Display System.',
     icon: ChefHat,
     allowedCheck: (s) =>
-      !s.user.isSuperAdmin &&
-      ['KITCHEN', 'OWNER', 'MANAGER'].includes(
-        s.activeMembership?.role ?? s.memberships[0]?.role ?? ''
-      ),
+      !s.user.isSuperAdmin && hasAnyMatchingRole(s, ['KITCHEN', 'OWNER', 'MANAGER']),
     mismatchMessage:
       'This portal is for Kitchen Staff. Please use the Waiter or Owner login page.',
   },
@@ -109,10 +114,7 @@ const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
     subheading: 'Sign in to access your floor shift dashboard.',
     icon: Users,
     allowedCheck: (s) =>
-      !s.user.isSuperAdmin &&
-      ['WAITER', 'OWNER', 'MANAGER'].includes(
-        s.activeMembership?.role ?? s.memberships[0]?.role ?? ''
-      ),
+      !s.user.isSuperAdmin && hasAnyMatchingRole(s, ['WAITER', 'OWNER', 'MANAGER']),
     mismatchMessage:
       'This portal is for Waiters and Floor Staff. Please use your assigned role login page.',
   },
@@ -123,7 +125,7 @@ const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
     iconBg: 'bg-[#EDE9FE] text-[#7C3AED]',
     title: 'Super Admin Platform Sign In',
     description:
-      'Govern registered restaurants, subscription plans, resource quotas, global settings, and security audit logs.',
+      'Govern registered restaurants, INR subscription plans, free trial settings, global controls, and audit logs.',
     heading: 'Super Admin Login',
     subheading: 'Restricted to authorized platform administrators.',
     icon: ShieldCheck,
@@ -141,7 +143,17 @@ const PORTAL_LINKS: { portal: LoginRolePortal; label: string; href: string }[] =
 
 export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
   const router = useRouter();
-  const { setSession, sessionExpired } = useAuth();
+  const {
+    isAuthenticated,
+    isBootstrapping,
+    user,
+    activeMembership,
+    requiresOnboarding,
+    requiresRestaurantSelection,
+    setSession,
+    logout,
+    sessionExpired,
+  } = useAuth();
   const [showPassword, setShowPassword] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
 
@@ -165,22 +177,47 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
     setServerError(null);
     try {
       const session = await authService.login({
-        email: values.email,
+        email: values.email.trim(),
         password: values.password,
       });
 
       if (!config.allowedCheck(session)) {
         await authService.logout().catch(() => undefined);
+        useAuthStore.getState().clearSession();
         setServerError(config.mismatchMessage);
         return;
       }
 
       setSession(session);
-      router.push(resolvePostAuthRoute(session));
+      const rawNext =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
+      const safeNext =
+        rawNext &&
+        rawNext.startsWith('/') &&
+        !rawNext.startsWith('//') &&
+        !rawNext.startsWith('/login') &&
+        !session.requiresOnboarding &&
+        !session.requiresRestaurantSelection
+          ? rawNext
+          : null;
+
+      router.replace(safeNext ?? resolvePostAuthRoute(session));
     } catch (error) {
       setServerError(extractApiErrorMessage(error));
     }
   };
+
+  const existingDashboardRoute =
+    !isBootstrapping && isAuthenticated && user
+      ? resolvePostAuthRoute({
+          user,
+          activeMembership,
+          requiresOnboarding,
+          requiresRestaurantSelection,
+        })
+      : null;
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#F8FAFC] px-4 py-10 sm:px-6">
@@ -248,6 +285,29 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
             })}
           </div>
 
+          {existingDashboardRoute && user && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-900">
+              <span>
+                Already signed in as <strong>{user.email}</strong>.
+              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={existingDashboardRoute}
+                  className="font-bold text-[#2563EB] hover:underline"
+                >
+                  Continue to Workspace
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="font-semibold text-[#EF4444] hover:underline"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          )}
+
           {sessionExpired && (
             <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
               Your session expired. Please sign in again to continue.
@@ -256,7 +316,15 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
 
           {serverError && (
             <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#EF4444]">
-              {serverError}
+              <p>{serverError}</p>
+              {serverError.toLowerCase().includes('verify') && (
+                <Link
+                  href={APP_ROUTES.VERIFY_EMAIL}
+                  className="mt-1 inline-block font-bold text-[#2563EB] hover:underline"
+                >
+                  Open Email Verification &rarr;
+                </Link>
+              )}
             </div>
           )}
 

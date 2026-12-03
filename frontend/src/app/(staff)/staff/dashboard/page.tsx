@@ -16,7 +16,6 @@ import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
-import { WaiterLayout } from '@/components/layouts/waiter-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,12 +32,14 @@ import { extractApiErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-provider';
 import { operationsService } from '@/services/operations.service';
 import { ordersService } from '@/services/orders.service';
+import { useUiStore } from '@/stores/ui-store';
 import { ServiceRequestStatus, StaffTaskType } from '@/types/operations';
 
 export default function StaffDashboardPage() {
   const queryClient = useQueryClient();
   const { activeMembership, hasPermission } = useAuth();
-  const [activeTab, setActiveTab] = React.useState('serving');
+  const activeTab = useUiStore((s) => s.waiterActiveTab);
+  const setWaiterAlertCount = useUiStore((s) => s.setWaiterAlertCount);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [taskModalOpen, setTaskModalOpen] = React.useState(false);
   const [newTaskTitle, setNewTaskTitle] = React.useState('');
@@ -154,9 +155,13 @@ export default function StaffDashboardPage() {
     openServiceRequests.length +
     (notificationsQuery.data?.unreadCount ?? 0);
 
+  React.useEffect(() => {
+    setWaiterAlertCount(alertCount);
+  }, [alertCount, setWaiterAlertCount]);
+
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.TABLES_READ]}>
-      <WaiterLayout activeTab={activeTab} onTabChange={setActiveTab} alertCount={alertCount}>
+      <>
         <div className="space-y-5">
           {/* Status Header */}
           <Card className="border-[#E5E7EB] bg-white shadow-xs">
@@ -551,7 +556,7 @@ export default function StaffDashboardPage() {
             </div>
           </DialogContent>
         </Dialog>
-      </WaiterLayout>
+      </>
     </ProtectedRoute>
   );
 }

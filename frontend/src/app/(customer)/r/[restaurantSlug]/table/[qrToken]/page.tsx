@@ -142,7 +142,7 @@ export default function CustomerQrOrderingPage() {
   }
 
   const { restaurant, table, session, ordering } = qrQuery.data;
-  const currency = restaurant.currency || 'USD';
+  const currency = restaurant.currency || 'INR';
   const totalCartItems = scopedCart.items.reduce((sum, entry) => sum + entry.quantity, 0);
   const cartSubtotal = scopedCart.items.reduce(
     (sum, entry) => sum + entry.unitPrice * entry.quantity,

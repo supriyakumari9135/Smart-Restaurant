@@ -1,31 +1,46 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { COLLECTIONS } from '../constants/collections';
+import { SUBSCRIPTION_PLAN_CODES, SubscriptionPlanCode } from './subscriptionPlan.model';
 
-export const BILLING_CYCLES = ['MONTHLY', 'YEARLY'] as const;
+export const BILLING_CYCLES = ['MONTHLY', 'SIX_MONTHS', 'TRIAL', 'YEARLY'] as const;
 export type BillingCycle = (typeof BILLING_CYCLES)[number];
 
 export const SAAS_SUBSCRIPTION_STATUSES = [
   'TRIALING',
   'ACTIVE',
+  'EXPIRING',
+  'EXPIRED',
+  'CANCELLED',
   'PAST_DUE',
   'GRACE_PERIOD',
-  'CANCELLED',
-  'EXPIRED',
 ] as const;
 export type SaasSubscriptionStatus = (typeof SAAS_SUBSCRIPTION_STATUSES)[number];
 
 export interface ISubscription extends Document {
   _id: mongoose.Types.ObjectId;
   restaurantId: mongoose.Types.ObjectId;
-  planId: mongoose.Types.ObjectId;
-  planCode: 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE';
+  planId?: mongoose.Types.ObjectId;
+  planCode: SubscriptionPlanCode;
+  planName: string;
+  amount: number;
+  amountPaise: number;
+  currency: string;
+  billingDurationMonths: number;
   billingCycle: BillingCycle;
   status: SaasSubscriptionStatus;
   startDate: Date;
+  expiryDate?: Date;
   endDate?: Date;
+  trialStartDate?: Date;
+  trialEndDate?: Date;
   gracePeriodEndsAt?: Date;
+  paymentReference?: string;
+  autoRenew: boolean;
   assignedBy?: mongoose.Types.ObjectId;
   notes?: string;
+  cancelledAt?: Date;
+  cancellationReason?: string;
+  expiryNotifiedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,16 +56,27 @@ const subscriptionSchema = new Schema<ISubscription>(
     planId: {
       type: Schema.Types.ObjectId,
       ref: 'SubscriptionPlan',
-      required: true,
     },
     planCode: {
       type: String,
-      enum: ['TRIAL', 'STARTER', 'GROWTH', 'ENTERPRISE'],
+      enum: SUBSCRIPTION_PLAN_CODES,
       required: true,
+      default: 'TRIAL',
     },
+    planName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 100,
+      default: 'Free Trial',
+    },
+    amount: { type: Number, required: true, min: 0, default: 0 },
+    amountPaise: { type: Number, required: true, min: 0, default: 0 },
+    currency: { type: String, required: true, default: 'INR', trim: true, maxlength: 10 },
+    billingDurationMonths: { type: Number, required: true, min: 0, default: 0 },
     billingCycle: {
       type: String,
-      enum: ['MONTHLY', 'YEARLY'],
+      enum: BILLING_CYCLES,
       default: 'MONTHLY',
       required: true,
     },
@@ -61,10 +87,18 @@ const subscriptionSchema = new Schema<ISubscription>(
       required: true,
     },
     startDate: { type: Date, default: () => new Date(), required: true },
+    expiryDate: { type: Date },
     endDate: { type: Date },
+    trialStartDate: { type: Date },
+    trialEndDate: { type: Date },
     gracePeriodEndsAt: { type: Date },
+    paymentReference: { type: String, trim: true, maxlength: 180 },
+    autoRenew: { type: Boolean, default: false },
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String, trim: true, maxlength: 400 },
+    cancelledAt: { type: Date },
+    cancellationReason: { type: String, trim: true, maxlength: 300 },
+    expiryNotifiedAt: { type: Date },
   },
   {
     timestamps: true,
@@ -72,6 +106,7 @@ const subscriptionSchema = new Schema<ISubscription>(
   }
 );
 
+subscriptionSchema.index({ status: 1, expiryDate: 1 });
 subscriptionSchema.index({ status: 1, endDate: 1 });
 
 export const Subscription = mongoose.model<ISubscription>('Subscription', subscriptionSchema);

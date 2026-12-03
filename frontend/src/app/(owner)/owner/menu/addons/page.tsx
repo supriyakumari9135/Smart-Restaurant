@@ -8,7 +8,6 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -109,11 +108,11 @@ export default function OwnerMenuAddonsPage() {
   });
 
   const groups = addonsQuery.data ?? [];
-  const currency = restaurantSettingsQuery.data?.general?.currency ?? 'USD';
+  const currency = restaurantSettingsQuery.data?.general?.currency ?? 'INR';
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.MENU_READ]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <PageHeader
             title="Add-on Groups & Customizations"
@@ -301,7 +300,7 @@ export default function OwnerMenuAddonsPage() {
             </DialogContent>
           </Dialog>
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

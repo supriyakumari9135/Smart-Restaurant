@@ -308,7 +308,10 @@ export const ordersService = {
         coverImage: restaurant.coverImage ?? restaurant.branding?.coverImageUrl ?? null,
         restaurantType: restaurant.restaurantType,
         description: restaurant.description ?? null,
-        currency: restaurantSettings?.general?.currency ?? 'USD',
+        currency:
+          restaurantSettings?.general?.currency === 'USD' || !restaurantSettings?.general?.currency
+            ? 'INR'
+            : restaurantSettings.general.currency,
         address: {
           street: restaurant.address.street,
           city: restaurant.address.city,
@@ -491,7 +494,10 @@ export const ordersService = {
       );
     }
 
-    const currency = restaurantSettings?.general?.currency ?? 'USD';
+    const currency =
+      restaurantSettings?.general?.currency === 'USD' || !restaurantSettings?.general?.currency
+        ? 'INR'
+        : restaurantSettings.general.currency;
     const rawAccessToken = generateUrlSafeQrToken(24);
     const accessTokenHash = hashToken(rawAccessToken);
     const accessTokenCiphertext = encryptValue(rawAccessToken);

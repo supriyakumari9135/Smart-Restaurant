@@ -10,7 +10,6 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { PageHeader } from '@/components/common/page-header';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -98,7 +97,7 @@ export default function OwnerCreateTablePage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.TABLES_CREATE]}>
-      <OwnerLayout>
+      <>
         <div className="mx-auto max-w-3xl space-y-6">
           <PageHeader
             title="Create Dining Table"
@@ -250,7 +249,7 @@ export default function OwnerCreateTablePage() {
             </CardContent>
           </Card>
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

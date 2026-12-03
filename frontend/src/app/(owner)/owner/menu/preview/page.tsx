@@ -8,7 +8,6 @@ import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
-import { OwnerLayout } from '@/components/layouts/owner-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PERMISSIONS } from '@/constants/permissions';
@@ -30,7 +29,7 @@ export default function OwnerMenuPreviewPage() {
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.MENU_READ]}>
-      <OwnerLayout>
+      <>
         <div className="space-y-6">
           <PageHeader
             title="Customer Menu Preview"
@@ -74,7 +73,7 @@ export default function OwnerMenuPreviewPage() {
             <MenuPreview menu={previewQuery.data} />
           )}
         </div>
-      </OwnerLayout>
+      </>
     </ProtectedRoute>
   );
 }

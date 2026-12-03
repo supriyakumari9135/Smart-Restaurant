@@ -7,6 +7,7 @@ import { Restaurant } from '../../models/restaurant.model';
 import { RestaurantMembership } from '../../models/restaurantMembership.model';
 import { IUser } from '../../models/user.model';
 import { auditService } from '../../services/audit.service';
+import { subscriptionService } from '../../services/subscription.service';
 import { AppError } from '../../utils/AppError';
 import { runInTransaction } from '../../utils/transaction';
 import { RequestClientMeta, authService } from '../auth/auth.service';
@@ -126,6 +127,8 @@ export const onboardingService = {
         ],
         session ? { session } : undefined
       );
+
+      await subscriptionService.assignInitialSubscriptionOnRegistration(restaurant._id, session);
 
       return restaurant;
     });

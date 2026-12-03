@@ -35,10 +35,10 @@ function SuperAdminRestaurantsContent() {
   const debouncedSearch = useDebounce(search, 300);
   const [planTarget, setPlanTarget] = React.useState<AdminRestaurantItem | null>(null);
   const [selectedPlanCode, setSelectedPlanCode] = React.useState<
-    'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE'
-  >('STARTER');
+    'TRIAL' | 'MONTHLY' | 'SIX_MONTHS'
+  >('MONTHLY');
   const [selectedSubStatus, setSelectedSubStatus] = React.useState<
-    'TRIALING' | 'ACTIVE' | 'GRACE_PERIOD' | 'EXPIRED'
+    'TRIALING' | 'ACTIVE' | 'EXPIRING' | 'EXPIRED' | 'CANCELLED' | 'PAST_DUE'
   >('ACTIVE');
 
   const assignMutation = useMutation({
@@ -46,7 +46,6 @@ function SuperAdminRestaurantsContent() {
       adminService.assignSubscription({
         restaurantId: planTarget!.id,
         planCode: selectedPlanCode,
-        billingCycle: 'MONTHLY',
         status: selectedSubStatus,
       }),
     onSuccess: async () => {
@@ -127,7 +126,11 @@ function SuperAdminRestaurantsContent() {
             onClick={() => {
               setPlanTarget(row);
               setSelectedPlanCode(
-                (row.subscription.plan as 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE') || 'STARTER'
+                row.subscription.plan === 'SIX_MONTHS'
+                  ? 'SIX_MONTHS'
+                  : row.subscription.plan === 'TRIAL'
+                    ? 'TRIAL'
+                    : 'MONTHLY'
               );
             }}
           >
@@ -221,16 +224,13 @@ function SuperAdminRestaurantsContent() {
                 <select
                   value={selectedPlanCode}
                   onChange={(e) =>
-                    setSelectedPlanCode(
-                      e.target.value as 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE'
-                    )
+                    setSelectedPlanCode(e.target.value as 'TRIAL' | 'MONTHLY' | 'SIX_MONTHS')
                   }
                   className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
                 >
-                  <option value="TRIAL">TRIAL</option>
-                  <option value="STARTER">STARTER</option>
-                  <option value="GROWTH">GROWTH</option>
-                  <option value="ENTERPRISE">ENTERPRISE</option>
+                  <option value="TRIAL">Free Trial</option>
+                  <option value="MONTHLY">Monthly Plan (₹299)</option>
+                  <option value="SIX_MONTHS">6-Month Plan (₹1,194)</option>
                 </select>
               </div>
               <div>
@@ -239,15 +239,23 @@ function SuperAdminRestaurantsContent() {
                   value={selectedSubStatus}
                   onChange={(e) =>
                     setSelectedSubStatus(
-                      e.target.value as 'TRIALING' | 'ACTIVE' | 'GRACE_PERIOD' | 'EXPIRED'
+                      e.target.value as
+                        | 'TRIALING'
+                        | 'ACTIVE'
+                        | 'EXPIRING'
+                        | 'EXPIRED'
+                        | 'CANCELLED'
+                        | 'PAST_DUE'
                     )
                   }
                   className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="TRIALING">TRIALING</option>
-                  <option value="GRACE_PERIOD">GRACE_PERIOD</option>
+                  <option value="EXPIRING">EXPIRING</option>
                   <option value="EXPIRED">EXPIRED</option>
+                  <option value="PAST_DUE">PAST_DUE</option>
+                  <option value="CANCELLED">CANCELLED</option>
                 </select>
               </div>
               <div className="flex justify-end gap-2 pt-2">

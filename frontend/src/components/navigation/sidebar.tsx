@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import * as React from 'react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { ACCENT_STYLES } from '@/constants/theme';
 import { cn } from '@/lib/utils';
@@ -20,10 +21,26 @@ export function Sidebar({ items, subtitle = 'Owner Suite', footerCard }: Sidebar
   const { isSidebarCollapsed, toggleSidebar, isMobileMenuOpen, setMobileMenuOpen } =
     useUiStore();
 
+  // Close mobile drawer automatically on route changes so overlays never block clicks
+  React.useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname, setMobileMenuOpen]);
+
+  const activeHref = React.useMemo(() => {
+    const matches = items.filter(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+    );
+    if (matches.length === 0) return '';
+    return matches.sort((a, b) => b.href.length - a.href.length)[0].href;
+  }, [items, pathname]);
+
   const renderLinks = (collapsed: boolean) => (
-    <nav className="flex-1 space-y-1.5 px-3 py-4" aria-label="Sidebar Navigation">
+    <nav
+      className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4"
+      aria-label="Sidebar Navigation"
+    >
       {items.map((item) => {
-        const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const isActive = item.href === activeHref;
         const Icon = item.icon;
         const accent = ACCENT_STYLES[item.accentColor ?? 'blue'];
 
@@ -75,11 +92,11 @@ export function Sidebar({ items, subtitle = 'Owner Suite', footerCard }: Sidebar
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex lg:flex-col lg:shrink-0 border-r border-[#E5E7EB] bg-white transition-all duration-200',
+          'hidden lg:flex lg:h-full lg:flex-col lg:shrink-0 border-r border-[#E5E7EB] bg-white transition-all duration-200',
           isSidebarCollapsed ? 'w-20' : 'w-64'
         )}
       >
-        <div className="flex h-16 items-center justify-between border-b border-[#E5E7EB] px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E5E7EB] px-4">
           <BrandLogo compact={isSidebarCollapsed} subtitle={subtitle} />
           <button
             type="button"

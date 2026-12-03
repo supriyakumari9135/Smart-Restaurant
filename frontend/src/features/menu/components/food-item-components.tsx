@@ -42,7 +42,7 @@ import {
 
 export function MenuItemCard({
   item,
-  currency = 'USD',
+  currency = 'INR',
   view = 'grid',
   canEdit,
   canDelete,
@@ -306,7 +306,7 @@ export function FoodItemForm({
   initialItem,
   categories,
   addonGroups,
-  currency = 'USD',
+  currency = 'INR',
   onSuccess,
   onCancel,
 }: {
