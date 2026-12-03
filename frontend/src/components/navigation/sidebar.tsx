@@ -34,9 +34,9 @@ export function Sidebar({ items, subtitle = 'Owner Suite', footerCard }: Sidebar
             onClick={() => setMobileMenuOpen(false)}
             title={collapsed ? item.label : undefined}
             className={cn(
-              'group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+              'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
               isActive
-                ? 'bg-[#F8FAFC] text-[#111827] ring-1 ring-[#E5E7EB] shadow-xs'
+                ? cn(accent.surfaceBg, 'text-[#111827] font-semibold ring-1', accent.surfaceBorder, 'shadow-2xs')
                 : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#111827]'
             )}
           >

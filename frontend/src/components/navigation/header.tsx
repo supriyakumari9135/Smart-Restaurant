@@ -29,8 +29,8 @@ export function Header({
   title,
   leftSlot,
   rightSlot,
-  userName = 'Aarav Mehta',
-  userRole = 'Restaurant Owner',
+  userName = 'Account',
+  userRole = 'Team Member',
   showMenuButton = true,
   className,
 }: HeaderProps) {
@@ -82,7 +82,7 @@ export function Header({
               type="button"
               className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-left transition-colors hover:bg-[#F8FAFC]"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-50 text-xs font-bold text-[#8B5CF6]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#F97316] to-[#EC4899] text-xs font-bold text-white shadow-2xs">
                 {userName
                   .split(' ')
                   .map((part) => part[0])

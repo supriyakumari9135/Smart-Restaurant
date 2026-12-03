@@ -1,13 +1,26 @@
+'use client';
+
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import * as React from 'react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { Button } from '@/components/ui/button';
 import { APP_ROUTES } from '@/constants/routes';
+import { cn } from '@/lib/utils';
 
 interface PublicLayoutProps {
   children: React.ReactNode;
   showFooter?: boolean;
 }
+
+const HEADER_LINKS = [
+  { label: 'Home', href: APP_ROUTES.HOME },
+  { label: 'Features', href: '/#features' },
+  { label: 'How It Works', href: '/#how-it-works' },
+  { label: 'Role Portals', href: '/#portals' },
+  { label: 'Live Previews', href: '/#panels' },
+];
 
 const PREVIEW_LINKS = [
   { label: 'Owner Dashboard', href: APP_ROUTES.OWNER_DASHBOARD },
@@ -16,43 +29,51 @@ const PREVIEW_LINKS = [
   { label: 'Tables & QR', href: APP_ROUTES.OWNER_TABLES },
 ];
 
+const ROLE_LOGIN_LINKS = [
+  { label: 'Owner / Manager Login', href: APP_ROUTES.LOGIN_OWNER },
+  { label: 'Kitchen Staff Login', href: APP_ROUTES.LOGIN_KITCHEN },
+  { label: 'Waiter / Floor Login', href: APP_ROUTES.LOGIN_STAFF },
+  { label: 'Super Admin Login', href: APP_ROUTES.LOGIN_SUPER_ADMIN },
+];
+
 export function PublicLayout({ children, showFooter = true }: PublicLayoutProps) {
+  const pathname = usePathname();
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#111827]">
-      <header className="sticky top-0 z-40 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-[#F1F5F9] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <BrandLogo subtitle="Digital Restaurant Platform" />
 
-          <nav className="hidden items-center gap-6 md:flex" aria-label="Primary Navigation">
-            <Link
-              href="/#features"
-              className="text-sm font-medium text-[#64748B] transition-colors hover:text-[#111827]"
-            >
-              Capabilities
-            </Link>
-            <Link
-              href="/#panels"
-              className="text-sm font-medium text-[#64748B] transition-colors hover:text-[#111827]"
-            >
-              Panels
-            </Link>
-            {PREVIEW_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="text-sm font-medium text-[#64748B] transition-colors hover:text-[#2563EB]"
-              >
-                {link.label}
-              </Link>
-            ))}
+          <nav className="hidden items-center gap-1.5 lg:flex" aria-label="Primary Navigation">
+            {HEADER_LINKS.map((link) => {
+              const isHome = link.href === APP_ROUTES.HOME && pathname === '/';
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={cn(
+                    'rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+                    isHome
+                      ? 'bg-[#FFF4ED] font-semibold text-[#EA580C]'
+                      : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#111827]'
+                  )}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" className="rounded-full px-5" asChild>
               <Link href={APP_ROUTES.LOGIN}>Sign In</Link>
             </Button>
-            <Button size="sm" asChild>
-              <Link href={APP_ROUTES.OWNER_DASHBOARD}>Live Preview</Link>
+            <Button variant="orange" size="sm" className="rounded-full px-5" asChild>
+              <Link href={APP_ROUTES.REGISTER}>
+                Get Started Free
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </Button>
           </div>
         </div>
@@ -62,28 +83,47 @@ export function PublicLayout({ children, showFooter = true }: PublicLayoutProps)
 
       {showFooter && (
         <footer className="border-t border-[#E5E7EB] bg-[#F8FAFC]">
-          <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-            <div className="space-y-2">
+          <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-12 lg:px-8">
+            <div className="space-y-3 md:col-span-5">
               <BrandLogo subtitle="Multi-Tenant SaaS Restaurant Operating System" />
-              <p className="max-w-md text-xs text-[#64748B]">
-                Unified QR ordering, kitchen display, table orchestration, staff operations, and
-                real-time analytics for modern hospitality teams.
+              <p className="max-w-sm text-xs leading-relaxed text-[#64748B]">
+                Unified QR ordering, real-time Kitchen Display System, waiter workflows, table QR
+                orchestration, cash/online billing, and SaaS analytics on one modern platform.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#64748B]">
-              {PREVIEW_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="transition-colors hover:text-[#2563EB]"
-                >
-                  {link.label}
-                </Link>
-              ))}
-              <Link href={APP_ROUTES.LOGIN} className="transition-colors hover:text-[#2563EB]">
-                Login Portal
-              </Link>
+            <div className="space-y-2.5 md:col-span-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#111827]">
+                Role Login Portals
+              </p>
+              <div className="flex flex-col gap-1.5 text-xs font-medium text-[#64748B]">
+                {ROLE_LOGIN_LINKS.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className="transition-colors hover:text-[#EA580C]"
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2.5 md:col-span-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#111827]">
+                Live Modules &amp; Previews
+              </p>
+              <div className="grid grid-cols-2 gap-1.5 text-xs font-medium text-[#64748B]">
+                {PREVIEW_LINKS.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className="transition-colors hover:text-[#2563EB]"
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
         </footer>

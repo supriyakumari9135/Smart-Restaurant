@@ -28,21 +28,21 @@ export function StatCard({
   const palette = ACCENT_STYLES[accent];
 
   return (
-    <Card className={cn('card-surface-hover overflow-hidden', className)}>
-      <div className={cn('h-1 w-full', palette.bar)} />
-      <CardContent className="p-5">
+    <Card className={cn('card-surface-hover overflow-hidden border-[#E5E7EB]/80 bg-white', className)}>
+      <div className={cn('h-1.5 w-full', palette.bar)} />
+      <CardContent className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
               {title}
             </p>
-            <p className="text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">
+            <p className="text-2xl font-extrabold tracking-tight text-[#111827] sm:text-[28px]">
               {value}
             </p>
           </div>
           <div
             className={cn(
-              'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+              'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-2xs',
               palette.iconBg,
               palette.iconText
             )}

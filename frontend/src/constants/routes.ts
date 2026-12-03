@@ -1,6 +1,10 @@
 export const APP_ROUTES = {
   HOME: '/',
   LOGIN: '/login',
+  LOGIN_OWNER: '/login/owner',
+  LOGIN_KITCHEN: '/login/kitchen',
+  LOGIN_STAFF: '/login/staff',
+  LOGIN_SUPER_ADMIN: '/login/super-admin',
   REGISTER: '/register',
   FORGOT_PASSWORD: '/forgot-password',
   RESET_PASSWORD: '/reset-password',
