@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { HTTP_STATUS } from '../../constants/httpStatus';
+import { entitlementService } from '../../services/entitlement.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { restaurantsService } from './restaurants.service';
 
@@ -75,6 +76,18 @@ export const updateRestaurantSettings = asyncHandler(
       success: true,
       message: 'Restaurant settings saved successfully.',
       data: { settings },
+    });
+  }
+);
+
+export const getRestaurantEntitlements = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const entitlements = await entitlementService.getRestaurantEntitlements(req.tenant!.restaurantId);
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Restaurant subscription entitlements loaded.',
+      data: entitlements,
     });
   }
 );

@@ -12,6 +12,8 @@ export interface IRestaurantMembership extends Document {
   role: RestaurantRole;
   permissions: string[];
   status: MembershipStatus;
+  assignedSectionIds?: mongoose.Types.ObjectId[];
+  assignedTableIds?: mongoose.Types.ObjectId[];
   invitedBy?: mongoose.Types.ObjectId;
   joinedAt?: Date;
   createdAt: Date;
@@ -46,6 +48,8 @@ const restaurantMembershipSchema = new Schema<IRestaurantMembership>(
       default: 'ACTIVE',
       required: true,
     },
+    assignedSectionIds: [{ type: Schema.Types.ObjectId, ref: 'DiningSection' }],
+    assignedTableIds: [{ type: Schema.Types.ObjectId, ref: 'Table' }],
     invitedBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',

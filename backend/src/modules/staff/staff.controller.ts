@@ -196,3 +196,94 @@ export const updateStaffStatus = asyncHandler(
     });
   }
 );
+
+export const updateStaffAssignments = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const result = await staffService.updateStaffAssignments({
+      restaurantId: req.tenant!.restaurantId,
+      membershipId: String(req.params.id),
+      actorUserId: req.auth!.userId,
+      assignedSectionIds: req.body.assignedSectionIds ?? [],
+      assignedTableIds: req.body.assignedTableIds ?? [],
+      meta: { ipAddress: req.ip, userAgent: req.get('user-agent') },
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Staff table/section assignments updated successfully.',
+      data: result,
+    });
+  }
+);
+
+export const getServingQueue = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const result = await staffService.getServingQueue({
+    restaurantId: req.tenant!.restaurantId,
+    userId: req.auth!.userId,
+  });
+
+  res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'Serving queue fetched successfully.',
+    data: result,
+  });
+});
+
+export const listStaffTasks = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const query = (res.locals.validated?.query ?? {}) as {
+    status?: 'PENDING' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+    taskType?: 'SERVING' | 'CLEANING' | 'ASSISTANCE' | 'OTHER';
+    assignedToMe?: boolean;
+  };
+
+  const result = await staffService.listStaffTasks({
+    restaurantId: req.tenant!.restaurantId,
+    userId: req.auth!.userId,
+    status: query.status,
+    taskType: query.taskType,
+    assignedToMe: query.assignedToMe,
+  });
+
+  res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'Staff tasks fetched successfully.',
+    data: result,
+  });
+});
+
+export const createStaffTask = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const result = await staffService.createStaffTask({
+    restaurantId: req.tenant!.restaurantId,
+    actorUserId: req.auth!.userId,
+    taskType: req.body.taskType,
+    title: req.body.title,
+    description: req.body.description,
+    tableId: req.body.tableId,
+    assignedToUserId: req.body.assignedToUserId,
+    priority: req.body.priority,
+  });
+
+  res.status(HTTP_STATUS.CREATED).json({
+    success: true,
+    message: 'Staff task created successfully.',
+    data: result,
+  });
+});
+
+export const updateStaffTaskStatus = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const result = await staffService.updateStaffTaskStatus({
+      restaurantId: req.tenant!.restaurantId,
+      taskId: String(req.params.id),
+      actorUserId: req.auth!.userId,
+      actorName: req.auth!.user.name,
+      status: req.body.status,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Staff task updated successfully.',
+      data: result,
+    });
+  }
+);

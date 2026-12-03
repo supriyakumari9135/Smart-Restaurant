@@ -19,6 +19,7 @@ import {
   hashToken,
   timingSafeEqualHex,
 } from '../../utils/crypto';
+import { assertValidObjectId, sanitizeSearchRegex } from '../../utils/sanitize';
 import { runInTransaction } from '../../utils/transaction';
 import {
   menuAvailabilityService,
@@ -137,6 +138,80 @@ export function serializeCustomerOrder(
     ...(rawOrderAccessToken ? { orderAccessToken: rawOrderAccessToken } : {}),
   };
 }
+
+export function serializeStaffOrder(order: IOrder) {
+  return {
+    id: order._id.toString(),
+    orderNumber: order.orderNumber,
+    restaurantId: order.restaurantId.toString(),
+    tableId: order.tableId.toString(),
+    tableNumber: order.tableNumberSnapshot,
+    tableDisplayName: order.tableDisplayNameSnapshot,
+    tableSessionId: order.tableSessionId.toString(),
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    orderType: order.orderType,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    billId: order.billId?.toString(),
+    kitchen: {
+      acceptedAt: order.kitchen?.acceptedAt,
+      acceptedBy: order.kitchen?.acceptedBy?.toString(),
+      startedAt: order.kitchen?.startedAt,
+      readyAt: order.kitchen?.readyAt,
+      servedAt: order.kitchen?.servedAt,
+      cancelledAt: order.kitchen?.cancelledAt,
+      cancelReason: order.kitchen?.cancelReason,
+      priority: order.kitchen?.priority ?? 'NORMAL',
+      isDelayed: Boolean(order.kitchen?.isDelayed),
+      delayMinutes: order.kitchen?.delayMinutes,
+      delayReason: order.kitchen?.delayReason,
+      internalNotes: order.kitchen?.internalNotes,
+    },
+    items: order.items.map((item) => ({
+      menuItemId: item.menuItemId.toString(),
+      itemName: item.itemName,
+      itemImage: item.itemImage ?? null,
+      itemType: item.itemType,
+      basePrice: item.basePrice,
+      quantity: item.quantity,
+      selectedAddons: item.selectedAddons.map((addon) => ({
+        groupName: addon.groupName,
+        optionName: addon.optionName,
+        optionPrice: addon.optionPrice,
+      })),
+      unitPrice: item.unitPrice,
+      lineTotal: item.lineTotal,
+      specialInstructions: item.specialInstructions,
+    })),
+    subtotal: order.subtotal,
+    taxRatePercent: order.taxRatePercent,
+    taxAmount: order.taxAmount,
+    serviceChargePercent: order.serviceChargePercent,
+    serviceCharge: order.serviceCharge,
+    discountAmount: order.discountAmount,
+    totalAmount: order.totalAmount,
+    currency: order.currency,
+    specialInstructions: order.specialInstructions,
+    source: order.source,
+    statusHistory: order.statusHistory.map((h) => ({
+      status: h.status,
+      changedAt: h.changedAt,
+      note: h.note,
+      changedBy: h.changedBy?.toString(),
+    })),
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+  };
+}
+
+const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  RECEIVED: ['PREPARING', 'CANCELLED'],
+  PREPARING: ['READY', 'CANCELLED'],
+  READY: ['SERVED', 'CANCELLED'],
+  SERVED: [],
+  CANCELLED: [],
+};
 
 export const ordersService = {
   /**
@@ -566,6 +641,16 @@ export const ordersService = {
       SOCKET_EVENTS.ORDER_CREATED_CONTRACT,
       { order: safeSocketPayload }
     );
+    realtimeService.emitToKitchen(
+      restaurant._id.toString(),
+      SOCKET_EVENTS.ORDER_CREATED_CONTRACT,
+      { order: serializeStaffOrder(createdOrder) }
+    );
+    realtimeService.emitToWaiters(
+      restaurant._id.toString(),
+      SOCKET_EVENTS.ORDER_CREATED_CONTRACT,
+      { order: serializeStaffOrder(createdOrder) }
+    );
     realtimeService.emitToRestaurant(
       restaurant._id.toString(),
       SOCKET_EVENTS.TABLE_STATUS,
@@ -636,15 +721,81 @@ export const ordersService = {
   },
 
   /**
-   * Future KDS / staff status transition contract (to be exposed on staff routes in Phase 6).
-   * Persists status transition atomically and emits tenant-safe & customer-safe Socket.IO events.
+   * Lists orders scoped strictly to authenticated restaurant with filters & pagination.
    */
-  async updateOrderStatusInternal(params: {
+  async listOrders(params: {
+    restaurantId: string;
+    status?: OrderStatus;
+    paymentStatus?: string;
+    tableId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const restObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+    const filter: Record<string, unknown> = { restaurantId: restObjectId };
+
+    if (params.status) filter.status = params.status;
+    if (params.paymentStatus) filter.paymentStatus = params.paymentStatus;
+    if (params.tableId) {
+      assertValidObjectId(params.tableId, 'tableId');
+      filter.tableId = new mongoose.Types.ObjectId(params.tableId);
+    }
+    if (params.search && params.search.trim()) {
+      const rx = new RegExp(sanitizeSearchRegex(params.search), 'i');
+      filter.$or = [{ orderNumber: rx }, { tableNumberSnapshot: rx }, { customerName: rx }];
+    }
+
+    const page = Math.max(1, params.page ?? 1);
+    const limit = Math.min(100, Math.max(1, params.limit ?? 30));
+
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+      Order.countDocuments(filter),
+    ]);
+
+    return {
+      items: orders.map(serializeStaffOrder),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  },
+
+  async getOrderById(restaurantId: string, orderId: string) {
+    assertValidObjectId(orderId, 'orderId');
+    const order = await Order.findOne({
+      _id: new mongoose.Types.ObjectId(orderId),
+      restaurantId: new mongoose.Types.ObjectId(restaurantId),
+    }).exec();
+
+    if (!order) {
+      throw new AppError('Order not found', HTTP_STATUS.NOT_FOUND, 'ORDER_NOT_FOUND');
+    }
+
+    return serializeStaffOrder(order);
+  },
+
+  /**
+   * Authoritative centralized order status transition service (enforces state machine,
+   * updates timestamps, table status, audit log, and emits Socket.IO updates).
+   */
+  async transitionOrderStatus(params: {
     restaurantId: string;
     orderId: string;
     status: OrderStatus;
+    actorUserId?: string;
     note?: string;
+    cancelReason?: string;
   }) {
+    assertValidObjectId(params.orderId, 'orderId');
     if (!ORDER_STATUSES.includes(params.status)) {
       throw new AppError('Invalid order status', HTTP_STATUS.BAD_REQUEST, 'INVALID_ORDER_STATUS');
     }
@@ -660,29 +811,108 @@ export const ordersService = {
       throw new AppError('Order not found', HTTP_STATUS.NOT_FOUND, 'ORDER_NOT_FOUND');
     }
 
+    if (order.status === params.status) {
+      return serializeStaffOrder(order);
+    }
+
+    const allowedNext = ALLOWED_STATUS_TRANSITIONS[order.status];
+    if (!allowedNext.includes(params.status)) {
+      throw new AppError(
+        `Cannot transition order from ${order.status} to ${params.status}`,
+        HTTP_STATUS.CONFLICT,
+        'INVALID_ORDER_TRANSITION'
+      );
+    }
+
+    const now = new Date();
+    const previousStatus = order.status;
     order.status = params.status;
+    order.kitchen = order.kitchen ?? { priority: 'NORMAL', isDelayed: false };
+
+    if (params.status === 'PREPARING') {
+      if (!order.kitchen.acceptedAt) order.kitchen.acceptedAt = now;
+      if (!order.kitchen.acceptedBy && params.actorUserId) {
+        order.kitchen.acceptedBy = new mongoose.Types.ObjectId(params.actorUserId);
+      }
+      order.kitchen.startedAt = now;
+    } else if (params.status === 'READY') {
+      order.kitchen.readyAt = now;
+    } else if (params.status === 'SERVED') {
+      order.kitchen.servedAt = now;
+    } else if (params.status === 'CANCELLED') {
+      order.kitchen.cancelledAt = now;
+      order.kitchen.cancelReason = params.cancelReason ?? params.note;
+    }
+
     order.statusHistory.push({
       status: params.status,
-      changedAt: new Date(),
-      note: params.note,
+      changedAt: now,
+      note: params.note ?? params.cancelReason,
+      changedBy: params.actorUserId ? new mongoose.Types.ObjectId(params.actorUserId) : undefined,
     });
+
     await order.save();
+
+    // Update table lifecycle cleanly when READY or SERVED
+    if (params.status === 'READY' || params.status === 'SERVED') {
+      await Table.updateOne(
+        {
+          _id: order.tableId,
+          restaurantId: order.restaurantId,
+          status: { $in: ['OCCUPIED', 'ORDERING'] },
+        },
+        { $set: { status: 'SERVING' } }
+      );
+    }
+
+    await auditService.record({
+      actorUserId: params.actorUserId,
+      restaurantId: order.restaurantId,
+      action: `order.${params.status.toLowerCase()}`,
+      targetType: 'Order',
+      targetId: order._id,
+      metadata: {
+        orderNumber: order.orderNumber,
+        previousStatus,
+        newStatus: params.status,
+        note: params.note ?? params.cancelReason,
+      },
+    });
 
     const [restaurant, menuState] = await Promise.all([
       Restaurant.findById(order.restaurantId).lean(),
       menuAvailabilityService.getAuthoritativeState(order.restaurantId.toString()),
     ]);
 
+    const staffOrder = serializeStaffOrder(order);
+
+    const statusEventMap: Record<OrderStatus, (typeof SOCKET_EVENTS)[keyof typeof SOCKET_EVENTS]> = {
+      RECEIVED: SOCKET_EVENTS.ORDER_STATUS_UPDATED_CONTRACT,
+      PREPARING: SOCKET_EVENTS.ORDER_PREPARING_CONTRACT,
+      READY: SOCKET_EVENTS.ORDER_READY_CONTRACT,
+      SERVED: SOCKET_EVENTS.ORDER_SERVED_CONTRACT,
+      CANCELLED: SOCKET_EVENTS.ORDER_CANCELLED_CONTRACT,
+    };
+
+    const restIdStr = order.restaurantId.toString();
+    realtimeService.emitToRestaurant(restIdStr, SOCKET_EVENTS.ORDER_STATUS_UPDATED_CONTRACT, {
+      order: staffOrder,
+    });
+    realtimeService.emitToRestaurant(restIdStr, statusEventMap[params.status], {
+      order: staffOrder,
+    });
+    realtimeService.emitToKitchen(restIdStr, statusEventMap[params.status], {
+      order: staffOrder,
+    });
+    realtimeService.emitToWaiters(restIdStr, statusEventMap[params.status], {
+      order: staffOrder,
+    });
+
     if (restaurant) {
       const safeOrder = serializeCustomerOrder(
         order,
         restaurant,
         menuState.availability.estimatedPreparationTime
-      );
-      realtimeService.emitToRestaurant(
-        order.restaurantId.toString(),
-        SOCKET_EVENTS.ORDER_STATUS_UPDATED_CONTRACT,
-        { order: safeOrder }
       );
       realtimeService.emitToPublicOrder(
         order.orderAccessTokenHash,
@@ -691,6 +921,15 @@ export const ordersService = {
       );
     }
 
-    return order;
+    return staffOrder;
+  },
+
+  async updateOrderStatusInternal(params: {
+    restaurantId: string;
+    orderId: string;
+    status: OrderStatus;
+    note?: string;
+  }) {
+    return this.transitionOrderStatus(params);
   },
 };

@@ -10,6 +10,36 @@ import { RestaurantMembership } from '../../models/restaurantMembership.model';
 import { IUser, User } from '../../models/user.model';
 import { auditService } from '../../services/audit.service';
 import { emailService } from '../../services/email.service';
+import { entitlementService } from '../../services/entitlement.service';
+import { realtimeService } from '../../services/realtime.service';
+import { SOCKET_EVENTS } from '../../constants/socketEvents';
+import { DiningSection } from '../../models/diningSection.model';
+import { Order } from '../../models/order.model';
+import { IStaffTask, StaffTask, StaffTaskPriority, StaffTaskStatus, StaffTaskType } from '../../models/staffTask.model';
+import { Table } from '../../models/table.model';
+import { serializeStaffOrder } from '../orders/orders.service';
+
+function serializeStaffTask(doc: IStaffTask) {
+  return {
+    id: doc._id.toString(),
+    restaurantId: doc.restaurantId.toString(),
+    tableId: doc.tableId ? doc.tableId.toString() : null,
+    tableNumber: doc.tableNumberSnapshot ?? null,
+    tableSessionId: doc.tableSessionId ? doc.tableSessionId.toString() : null,
+    taskType: doc.taskType,
+    title: doc.title,
+    description: doc.description ?? null,
+    assignedToUserId: doc.assignedToUserId ? doc.assignedToUserId.toString() : null,
+    assignedToName: doc.assignedToName ?? null,
+    status: doc.status,
+    priority: doc.priority,
+    createdBy: doc.createdBy ? doc.createdBy.toString() : null,
+    acceptedAt: doc.acceptedAt ?? null,
+    completedAt: doc.completedAt ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
 import { AppError } from '../../utils/AppError';
 import { generateOpaqueToken, hashToken, normalizeEmail } from '../../utils/crypto';
 import { comparePassword, hashPassword } from '../../utils/password';
@@ -65,6 +95,8 @@ export const staffService = {
         role: m.role,
         permissions: m.permissions,
         status: m.status,
+        assignedSectionIds: (m.assignedSectionIds ?? []).map((id) => id.toString()),
+        assignedTableIds: (m.assignedTableIds ?? []).map((id) => id.toString()),
         joinedAt: m.joinedAt,
         createdAt: m.createdAt,
       };
@@ -100,6 +132,8 @@ export const staffService = {
         'INVITE_ROLE_FORBIDDEN'
       );
     }
+
+    await entitlementService.assertResourceQuota(params.restaurantId, 'STAFF');
 
     const normalized = normalizeEmail(params.email);
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
@@ -719,5 +753,239 @@ export const staffService = {
     });
 
     return membership;
+  },
+
+  async updateStaffAssignments(params: {
+    restaurantId: string;
+    membershipId: string;
+    actorUserId: string;
+    assignedSectionIds: string[];
+    assignedTableIds: string[];
+    meta: RequestClientMeta;
+  }) {
+    const membershipObjectId = assertValidObjectId(params.membershipId, 'staff membership ID');
+    const restObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+
+    const membership = await RestaurantMembership.findOne({
+      _id: membershipObjectId,
+      restaurantId: restObjectId,
+    });
+
+    if (!membership) {
+      throw new AppError(
+        'Staff membership not found in this restaurant',
+        HTTP_STATUS.NOT_FOUND,
+        'MEMBERSHIP_NOT_FOUND'
+      );
+    }
+
+    const sectionObjectIds = params.assignedSectionIds.map((id) =>
+      assertValidObjectId(id, 'assignedSectionIds')
+    );
+    const tableObjectIds = params.assignedTableIds.map((id) =>
+      assertValidObjectId(id, 'assignedTableIds')
+    );
+
+    if (sectionObjectIds.length > 0) {
+      const validSectionsCount = await DiningSection.countDocuments({
+        _id: { $in: sectionObjectIds },
+        restaurantId: restObjectId,
+      });
+      if (validSectionsCount !== new Set(sectionObjectIds.map((id) => id.toString())).size) {
+        throw new AppError(
+          'One or more assigned sections do not belong to this restaurant',
+          HTTP_STATUS.BAD_REQUEST,
+          'INVALID_ASSIGNED_SECTION'
+        );
+      }
+    }
+
+    if (tableObjectIds.length > 0) {
+      const validTablesCount = await Table.countDocuments({
+        _id: { $in: tableObjectIds },
+        restaurantId: restObjectId,
+      });
+      if (validTablesCount !== new Set(tableObjectIds.map((id) => id.toString())).size) {
+        throw new AppError(
+          'One or more assigned tables do not belong to this restaurant',
+          HTTP_STATUS.BAD_REQUEST,
+          'INVALID_ASSIGNED_TABLE'
+        );
+      }
+    }
+
+    membership.assignedSectionIds = sectionObjectIds;
+    membership.assignedTableIds = tableObjectIds;
+    await membership.save();
+
+    await auditService.record({
+      actorUserId: params.actorUserId,
+      restaurantId: restObjectId,
+      action: 'staff.assignments_updated',
+      targetType: 'RestaurantMembership',
+      targetId: membership._id,
+      metadata: {
+        assignedSectionIds: sectionObjectIds.map((id) => id.toString()),
+        assignedTableIds: tableObjectIds.map((id) => id.toString()),
+        ipAddress: params.meta.ipAddress,
+      },
+    });
+
+    return {
+      id: membership._id.toString(),
+      assignedSectionIds: membership.assignedSectionIds.map((id) => id.toString()),
+      assignedTableIds: membership.assignedTableIds.map((id) => id.toString()),
+    };
+  },
+
+  async getServingQueue(params: { restaurantId: string; userId: string }) {
+    const restObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+    const [readyOrders, membership, tables] = await Promise.all([
+      Order.find({ restaurantId: restObjectId, status: 'READY' })
+        .sort({ 'kitchen.readyAt': 1, createdAt: 1 })
+        .exec(),
+      RestaurantMembership.findOne({
+        restaurantId: restObjectId,
+        userId: new mongoose.Types.ObjectId(params.userId),
+        status: 'ACTIVE',
+      }).lean(),
+      Table.find({ restaurantId: restObjectId, isActive: true })
+        .select('_id tableNumber displayName status sectionId floor')
+        .lean(),
+    ]);
+
+    return {
+      readyOrders: readyOrders.map((o) => serializeStaffOrder(o)),
+      cleaningTables: tables
+        .filter((t) => t.status === 'CLEANING')
+        .map((t) => ({
+          id: t._id.toString(),
+          tableNumber: t.tableNumber,
+          displayName: t.displayName,
+          floor: t.floor,
+          sectionId: t.sectionId ? t.sectionId.toString() : null,
+        })),
+      myAssignments: {
+        assignedSectionIds: (membership?.assignedSectionIds ?? []).map((id) => id.toString()),
+        assignedTableIds: (membership?.assignedTableIds ?? []).map((id) => id.toString()),
+      },
+    };
+  },
+
+  async listStaffTasks(params: {
+    restaurantId: string;
+    userId: string;
+    status?: StaffTaskStatus;
+    taskType?: StaffTaskType;
+    assignedToMe?: boolean;
+  }) {
+    const restObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+    const filter: Record<string, unknown> = { restaurantId: restObjectId };
+    if (params.status) filter.status = params.status;
+    if (params.taskType) filter.taskType = params.taskType;
+    if (params.assignedToMe) filter.assignedToUserId = new mongoose.Types.ObjectId(params.userId);
+
+    const tasks = await StaffTask.find(filter).sort({ priority: 1, createdAt: -1 }).limit(100).exec();
+    return tasks.map(serializeStaffTask);
+  },
+
+  async createStaffTask(params: {
+    restaurantId: string;
+    actorUserId: string;
+    taskType: StaffTaskType;
+    title: string;
+    description?: string;
+    tableId?: string;
+    assignedToUserId?: string;
+    priority: StaffTaskPriority;
+  }) {
+    const restObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+
+    let tableObjId: mongoose.Types.ObjectId | undefined;
+    let tableNumberSnapshot: string | undefined;
+    if (params.tableId) {
+      tableObjId = assertValidObjectId(params.tableId, 'tableId');
+      const table = await Table.findOne({ _id: tableObjId, restaurantId: restObjectId }).lean();
+      if (!table) {
+        throw new AppError('Table not found in this restaurant', HTTP_STATUS.NOT_FOUND, 'TABLE_NOT_FOUND');
+      }
+      tableNumberSnapshot = table.tableNumber;
+    }
+
+    let assigneeObjId: mongoose.Types.ObjectId | undefined;
+    let assigneeName: string | undefined;
+    if (params.assignedToUserId) {
+      assigneeObjId = assertValidObjectId(params.assignedToUserId, 'assignedToUserId');
+      const [membership, user] = await Promise.all([
+        RestaurantMembership.findOne({
+          restaurantId: restObjectId,
+          userId: assigneeObjId,
+          status: 'ACTIVE',
+        }).lean(),
+        User.findById(assigneeObjId).select('name').lean(),
+      ]);
+      if (!membership || !user) {
+        throw new AppError(
+          'Assigned staff member is not active in this restaurant',
+          HTTP_STATUS.BAD_REQUEST,
+          'INVALID_ASSIGNED_STAFF'
+        );
+      }
+      assigneeName = user.name;
+    }
+
+    const task = await StaffTask.create({
+      restaurantId: restObjectId,
+      tableId: tableObjId,
+      tableNumberSnapshot,
+      taskType: params.taskType,
+      title: params.title,
+      description: params.description,
+      assignedToUserId: assigneeObjId,
+      assignedToName: assigneeName,
+      status: 'PENDING',
+      priority: params.priority,
+      createdBy: new mongoose.Types.ObjectId(params.actorUserId),
+    });
+
+    const serialized = serializeStaffTask(task);
+    realtimeService.emitToWaiters(params.restaurantId, SOCKET_EVENTS.NOTIFICATION_CREATED, {
+      type: 'STAFF_TASK_CREATED',
+      task: serialized,
+    });
+
+    return serialized;
+  },
+
+  async updateStaffTaskStatus(params: {
+    restaurantId: string;
+    taskId: string;
+    actorUserId: string;
+    actorName?: string;
+    status: StaffTaskStatus;
+  }) {
+    const taskObjId = assertValidObjectId(params.taskId, 'taskId');
+    const restObjId = new mongoose.Types.ObjectId(params.restaurantId);
+
+    const task = await StaffTask.findOne({ _id: taskObjId, restaurantId: restObjId }).exec();
+    if (!task) {
+      throw new AppError('Staff task not found in this restaurant', HTTP_STATUS.NOT_FOUND, 'TASK_NOT_FOUND');
+    }
+
+    task.status = params.status;
+    if ((params.status === 'ACCEPTED' || params.status === 'IN_PROGRESS') && !task.assignedToUserId) {
+      task.assignedToUserId = new mongoose.Types.ObjectId(params.actorUserId);
+      task.assignedToName = params.actorName || 'Staff Member';
+      task.acceptedAt = new Date();
+    } else if (params.status === 'ACCEPTED' && !task.acceptedAt) {
+      task.acceptedAt = new Date();
+    }
+
+    if (params.status === 'COMPLETED') {
+      task.completedAt = new Date();
+    }
+
+    await task.save();
+    return serializeStaffTask(task);
   },
 };

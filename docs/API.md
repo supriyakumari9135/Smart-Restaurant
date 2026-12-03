@@ -205,3 +205,31 @@ Possible `database.status` values:
 - **Unique Idempotency**: Enforced atomically via `{ restaurantId: 1, idempotencyKey: 1 }` unique index + SHA-256 `requestFingerprint`. Identical retries replay the existing confirmation cleanly (`200 OK`); mismatched payloads reject with `409 IDEMPOTENCY_KEY_CONFLICT`.
 - **Immutable Order Snapshots**: `Order.items` preserves `itemName`, `basePrice`, `selectedAddons[]`, `unitPrice`, and `lineTotal` at purchase time so later menu price updates never affect historical orders.
 - **Socket.IO Rooms**: Customers subscribe to `public:order:<slug>:<orderAccessToken>` (validated server-side via SHA-256 hash before joining) to receive `customer:order-status-updated`.
+
+---
+
+## 9. Operational Modules (Milestones 6–10)
+
+### Orders & Kitchen Display System
+- `GET /api/v1/orders`, `GET /api/v1/orders/:id`, `PATCH /api/v1/orders/:id/status`
+- `GET /api/v1/kitchen/orders`, `POST /api/v1/kitchen/orders/:id/accept|start|ready`, `PATCH /api/v1/kitchen/orders/:id/delay|priority|notes`
+
+### Floor Staff, Service Requests, Wi-Fi & Safe Table Closure
+- `POST /api/v1/public/restaurants/:slug/service-requests`, `GET /api/v1/public/restaurants/:slug/qr/:qrToken/service-requests`
+- `GET /api/v1/service-requests`, `PATCH /api/v1/service-requests/:id/accept|in-progress|complete`
+- `GET /api/v1/staff/serving-queue`, `GET/POST /api/v1/staff/tasks`, `PATCH /api/v1/staff/tasks/:id/status`, `PATCH /api/v1/staff/:id/assignments`
+- `GET/PUT /api/v1/wifi`, `GET /api/v1/public/restaurants/:slug/qr/:qrToken/wifi`
+- `POST /api/v1/tables/:id/sessions/:sessionId/close` (blocks unresolved kitchen orders or unpaid bills unless `forceOverride: true`), `POST /api/v1/tables/:id/mark-cleaned`
+
+### Billing, Payments & Webhooks
+- `GET /api/v1/billing/bills`, `GET /api/v1/billing/bills/:id`, `POST /api/v1/billing/bills/generate`, `POST /api/v1/billing/bills/:id/settle`
+- `GET /api/v1/public/restaurants/:slug/qr/:qrToken/bill`, `POST /api/v1/public/restaurants/:slug/qr/:qrToken/payments/create`
+- `GET /api/v1/payments`, `POST /api/v1/payments/create`, `POST /api/v1/payments/verify`, `POST /api/v1/payments/:id/refund`
+- `POST /api/v1/public/payments/webhook` (HMAC signature verified & event-ID deduplicated)
+
+### Analytics, Reviews, Notifications & Super Admin SaaS Control
+- `GET /api/v1/analytics/overview|revenue|orders|top-items|export` (`range=today|yesterday|7d|30d|custom`)
+- `POST /api/v1/public/restaurants/:slug/reviews`, `GET /api/v1/reviews`, `PATCH /api/v1/reviews/:id/respond`
+- `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read`, `POST /api/v1/notifications/read-all`
+- `GET /api/v1/restaurants/entitlements`
+- `GET/POST /api/v1/admin/plans`, `PATCH /api/v1/admin/plans/:id`, `GET /api/v1/admin/subscriptions`, `POST /api/v1/admin/subscriptions/assign`, `GET /api/v1/admin/audit-logs`, `GET/PUT /api/v1/admin/settings`

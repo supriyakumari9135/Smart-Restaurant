@@ -69,6 +69,15 @@ const envSchema = z
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
     CLOUDINARY_API_KEY: optionalNonEmptyString,
     CLOUDINARY_API_SECRET: optionalNonEmptyString,
+    PAYMENT_PROVIDER: z
+      .preprocess(emptyStringToUndefined, z.enum(['razorpay', 'cashfree', 'none']).default('none')),
+    RAZORPAY_KEY_ID: optionalNonEmptyString,
+    RAZORPAY_KEY_SECRET: optionalNonEmptyString,
+    RAZORPAY_WEBHOOK_SECRET: optionalNonEmptyString,
+    CASHFREE_APP_ID: optionalNonEmptyString,
+    CASHFREE_SECRET_KEY: optionalNonEmptyString,
+    CASHFREE_WEBHOOK_SECRET: optionalNonEmptyString,
+    CASHFREE_ENV: z.preprocess(emptyStringToUndefined, z.enum(['sandbox', 'production']).default('sandbox')),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
@@ -188,6 +197,22 @@ export const env = {
     IS_CONFIGURED: Boolean(
       rawEnv.CLOUDINARY_CLOUD_NAME && rawEnv.CLOUDINARY_API_KEY && rawEnv.CLOUDINARY_API_SECRET
     ),
+  },
+  PAYMENT: {
+    DEFAULT_PROVIDER: rawEnv.PAYMENT_PROVIDER,
+    RAZORPAY: {
+      KEY_ID: rawEnv.RAZORPAY_KEY_ID,
+      KEY_SECRET: rawEnv.RAZORPAY_KEY_SECRET,
+      WEBHOOK_SECRET: rawEnv.RAZORPAY_WEBHOOK_SECRET,
+      IS_CONFIGURED: Boolean(rawEnv.RAZORPAY_KEY_ID && rawEnv.RAZORPAY_KEY_SECRET),
+    },
+    CASHFREE: {
+      APP_ID: rawEnv.CASHFREE_APP_ID,
+      SECRET_KEY: rawEnv.CASHFREE_SECRET_KEY,
+      WEBHOOK_SECRET: rawEnv.CASHFREE_WEBHOOK_SECRET ?? rawEnv.CASHFREE_SECRET_KEY,
+      ENV: rawEnv.CASHFREE_ENV,
+      IS_CONFIGURED: Boolean(rawEnv.CASHFREE_APP_ID && rawEnv.CASHFREE_SECRET_KEY),
+    },
   },
   IS_PRODUCTION: rawEnv.NODE_ENV === 'production',
   IS_TEST: rawEnv.NODE_ENV === 'test',

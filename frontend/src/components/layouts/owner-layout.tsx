@@ -1,14 +1,21 @@
 'use client';
 
 import {
+  BarChart3,
+  Bell,
   Building2,
   ChefHat,
+  ClipboardList,
+  CreditCard,
   Eye,
   FolderKanban,
+  HandPlatter,
   Layers,
   LayoutDashboard,
   MailPlus,
+  MessageSquareHeart,
   QrCode,
+  Receipt,
   ScanQrCode,
   Settings,
   ShieldCheck,
@@ -18,6 +25,7 @@ import {
   UserCircle2,
   Users,
   UtensilsCrossed,
+  Wifi,
 } from 'lucide-react';
 import * as React from 'react';
 import { StatusBadge } from '@/components/common/status-badge';
@@ -118,6 +126,33 @@ export function OwnerLayout({
       });
     }
 
+    if (hasPermission(PERMISSIONS.ORDERS_READ)) {
+      items.push({
+        label: 'Live Orders',
+        href: APP_ROUTES.OWNER_ORDERS,
+        icon: ClipboardList,
+        accentColor: 'blue',
+      });
+    }
+
+    if (hasPermission(PERMISSIONS.KITCHEN_READ)) {
+      items.push({
+        label: 'Kitchen KDS',
+        href: APP_ROUTES.KITCHEN_DASHBOARD,
+        icon: ChefHat,
+        accentColor: 'orange',
+      });
+    }
+
+    if (hasPermission(PERMISSIONS.TABLES_READ)) {
+      items.push({
+        label: 'Service Requests',
+        href: APP_ROUTES.OWNER_SERVICE_REQUESTS,
+        icon: HandPlatter,
+        accentColor: 'pink',
+      });
+    }
+
     if (hasPermission(PERMISSIONS.MENU_READ)) {
       items.push(
         {
@@ -173,6 +208,59 @@ export function OwnerLayout({
         label: 'Invitations',
         href: APP_ROUTES.OWNER_INVITATIONS,
         icon: MailPlus,
+        accentColor: 'orange',
+      });
+    }
+
+    if (hasPermission(PERMISSIONS.BILLING_READ)) {
+      items.push(
+        {
+          label: 'Billing & Invoices',
+          href: APP_ROUTES.OWNER_BILLING,
+          icon: Receipt,
+          accentColor: 'green',
+        },
+        {
+          label: 'Payments',
+          href: APP_ROUTES.OWNER_PAYMENTS,
+          icon: CreditCard,
+          accentColor: 'purple',
+        }
+      );
+    }
+
+    if (hasPermission(PERMISSIONS.ANALYTICS_READ)) {
+      items.push({
+        label: 'Analytics',
+        href: APP_ROUTES.OWNER_ANALYTICS,
+        icon: BarChart3,
+        accentColor: 'blue',
+      });
+    }
+
+    if (hasPermission(PERMISSIONS.REVIEWS_READ)) {
+      items.push({
+        label: 'Guest Reviews',
+        href: APP_ROUTES.OWNER_REVIEWS,
+        icon: MessageSquareHeart,
+        accentColor: 'pink',
+      });
+    }
+
+    if (hasPermission(PERMISSIONS.WIFI_MANAGE)) {
+      items.push({
+        label: 'Guest Wi-Fi',
+        href: APP_ROUTES.OWNER_WIFI,
+        icon: Wifi,
+        accentColor: 'green',
+      });
+    }
+
+    if (hasPermission(PERMISSIONS.NOTIFICATIONS_READ)) {
+      items.push({
+        label: 'Notifications',
+        href: APP_ROUTES.OWNER_NOTIFICATIONS,
+        icon: Bell,
         accentColor: 'orange',
       });
     }

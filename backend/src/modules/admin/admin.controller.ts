@@ -5,9 +5,12 @@ import { AuditLog } from '../../models/auditLog.model';
 import { RefreshSession } from '../../models/refreshSession.model';
 import { RESTAURANT_STATUSES, Restaurant } from '../../models/restaurant.model';
 import { RestaurantMembership } from '../../models/restaurantMembership.model';
+import { BILLING_CYCLES, SAAS_SUBSCRIPTION_STATUSES, Subscription } from '../../models/subscription.model';
+import { SUBSCRIPTION_PLAN_CODES, SubscriptionPlan } from '../../models/subscriptionPlan.model';
 import { ACCOUNT_STATUSES, IUser, User } from '../../models/user.model';
 import { auditService } from '../../services/audit.service';
 import { emailService } from '../../services/email.service';
+import { entitlementService } from '../../services/entitlement.service';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { assertValidObjectId } from '../../utils/sanitize';
@@ -279,6 +282,346 @@ export const updateUserStatus = asyncHandler(
       success: true,
       message: `User account status updated to ${user.accountStatus}.`,
       data: serializeUser(user),
+    });
+  }
+);
+
+export const createPlanSchema = z.object({
+  code: z.enum(SUBSCRIPTION_PLAN_CODES),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(2).max(300),
+  monthlyPrice: z.coerce.number().min(0),
+  yearlyPrice: z.coerce.number().min(0),
+  currency: z.string().trim().min(3).max(6).default('USD'),
+  limits: z.object({
+    maxTables: z.coerce.number().int().min(1),
+    maxMenuItems: z.coerce.number().int().min(1),
+    maxStaffAccounts: z.coerce.number().int().min(1),
+    maxBranches: z.coerce.number().int().min(1).optional(),
+    maxMonthlyOrders: z.coerce.number().int().min(1).optional(),
+    analyticsEnabled: z.boolean().optional(),
+    onlinePaymentsEnabled: z.boolean().optional(),
+  }),
+  features: z.array(z.string().trim().min(1)).default([]),
+  isActive: z.boolean().default(true),
+});
+
+export const updatePlanSchema = createPlanSchema.partial();
+
+export const assignSubscriptionSchema = z.object({
+  restaurantId: z.string().trim().min(1),
+  planCode: z.enum(SUBSCRIPTION_PLAN_CODES),
+  billingCycle: z.enum(BILLING_CYCLES).default('MONTHLY'),
+  status: z.enum(SAAS_SUBSCRIPTION_STATUSES).default('ACTIVE'),
+  endDate: z.string().trim().optional(),
+  gracePeriodDays: z.coerce.number().int().min(0).max(90).default(7),
+  notes: z.string().trim().max(400).optional(),
+});
+
+export const updatePlatformSettingsSchema = z.object({
+  defaultTrialDays: z.coerce.number().int().min(1).max(365).optional(),
+  gracePeriodDays: z.coerce.number().int().min(0).max(90).optional(),
+  maintenanceMode: z.boolean().optional(),
+  supportEmail: z.string().trim().email().optional(),
+  allowSelfServiceRegistration: z.boolean().optional(),
+});
+
+export const adminAuditLogsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  action: z.string().trim().optional(),
+  restaurantId: z.string().trim().optional(),
+});
+
+export const listPlans = asyncHandler(async (_req: Request, res: Response): Promise<void> => {
+  await entitlementService.ensureDefaultPlans();
+  const plans = await SubscriptionPlan.find().sort({ monthlyPrice: 1 }).lean();
+
+  res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'Subscription plans fetched successfully.',
+    data: plans.map((p) => ({
+      id: p._id.toString(),
+      code: p.code,
+      name: p.name,
+      description: p.description,
+      monthlyPrice: p.monthlyPrice,
+      yearlyPrice: p.yearlyPrice,
+      currency: p.currency,
+      limits: p.limits,
+      features: p.features,
+      isActive: p.isActive,
+    })),
+  });
+});
+
+export const upsertOrCreatePlan = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const plan = await SubscriptionPlan.findOneAndUpdate(
+      { code: req.body.code },
+      { $set: req.body },
+      { upsert: true, new: true }
+    );
+
+    await auditService.record({
+      actorUserId: req.auth!.userId,
+      action: 'admin.plan_upserted',
+      targetType: 'SubscriptionPlan',
+      targetId: plan._id,
+      metadata: { code: plan.code, monthlyPrice: plan.monthlyPrice, limits: plan.limits },
+    });
+
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message: 'Subscription plan saved successfully.',
+      data: {
+        id: plan._id.toString(),
+        code: plan.code,
+        name: plan.name,
+        description: plan.description,
+        monthlyPrice: plan.monthlyPrice,
+        yearlyPrice: plan.yearlyPrice,
+        currency: plan.currency,
+        limits: plan.limits,
+        features: plan.features,
+        isActive: plan.isActive,
+      },
+    });
+  }
+);
+
+export const updatePlan = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const planId = assertValidObjectId(String(req.params.id), 'plan ID');
+  const plan = await SubscriptionPlan.findByIdAndUpdate(planId, { $set: req.body }, { new: true });
+
+  if (!plan) {
+    throw new AppError('Subscription plan not found', HTTP_STATUS.NOT_FOUND, 'PLAN_NOT_FOUND');
+  }
+
+  await auditService.record({
+    actorUserId: req.auth!.userId,
+    action: 'admin.plan_updated',
+    targetType: 'SubscriptionPlan',
+    targetId: plan._id,
+    metadata: { code: plan.code, limits: plan.limits },
+  });
+
+  res.status(HTTP_STATUS.OK).json({
+    success: true,
+    message: 'Subscription plan updated successfully.',
+    data: {
+      id: plan._id.toString(),
+      code: plan.code,
+      name: plan.name,
+      description: plan.description,
+      monthlyPrice: plan.monthlyPrice,
+      yearlyPrice: plan.yearlyPrice,
+      currency: plan.currency,
+      limits: plan.limits,
+      features: plan.features,
+      isActive: plan.isActive,
+    },
+  });
+});
+
+export const listSubscriptions = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    await entitlementService.ensureDefaultPlans();
+    const subscriptions = await Subscription.find()
+      .populate('restaurantId', 'name slug status')
+      .populate('planId', 'code name monthlyPrice yearlyPrice limits')
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .lean();
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Subscriptions fetched successfully.',
+      data: subscriptions.map((s) => ({
+        id: s._id.toString(),
+        restaurantId: s.restaurantId,
+        planId: s.planId,
+        planCode: s.planCode,
+        billingCycle: s.billingCycle,
+        status: s.status,
+        startDate: s.startDate,
+        endDate: s.endDate,
+        gracePeriodEndsAt: s.gracePeriodEndsAt,
+        notes: s.notes ?? null,
+        updatedAt: s.updatedAt,
+      })),
+    });
+  }
+);
+
+export const assignRestaurantSubscription = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    await entitlementService.ensureDefaultPlans();
+    const restObjId = assertValidObjectId(req.body.restaurantId, 'restaurantId');
+    const [restaurant, plan] = await Promise.all([
+      Restaurant.findById(restObjId),
+      SubscriptionPlan.findOne({ code: req.body.planCode }),
+    ]);
+
+    if (!restaurant) {
+      throw new AppError('Restaurant not found', HTTP_STATUS.NOT_FOUND, 'RESTAURANT_NOT_FOUND');
+    }
+    if (!plan) {
+      throw new AppError('Subscription plan not found', HTTP_STATUS.NOT_FOUND, 'PLAN_NOT_FOUND');
+    }
+
+    const startDate = new Date();
+    const endDate = req.body.endDate
+      ? new Date(req.body.endDate)
+      : new Date(
+          startDate.getTime() +
+            (req.body.billingCycle === 'YEARLY' ? 365 : 30) * 24 * 60 * 60 * 1000
+        );
+    const gracePeriodEndsAt = new Date(
+      endDate.getTime() + (req.body.gracePeriodDays ?? 7) * 24 * 60 * 60 * 1000
+    );
+
+    const subscription = await Subscription.findOneAndUpdate(
+      { restaurantId: restObjId },
+      {
+        $set: {
+          planId: plan._id,
+          planCode: plan.code,
+          billingCycle: req.body.billingCycle,
+          status: req.body.status,
+          startDate,
+          endDate,
+          gracePeriodEndsAt,
+          assignedBy: req.auth!.userId,
+          notes: req.body.notes,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    // Sync lightweight Restaurant.subscription summary safely
+    restaurant.subscription = {
+      plan: plan.code,
+      status:
+        req.body.status === 'ACTIVE'
+          ? 'ACTIVE'
+          : req.body.status === 'TRIALING'
+            ? 'TRIALING'
+            : 'CANCELLED',
+      startDate,
+      expiryDate: endDate,
+    };
+    await restaurant.save();
+
+    await auditService.record({
+      actorUserId: req.auth!.userId,
+      restaurantId: restObjId,
+      action: 'admin.subscription_assigned',
+      targetType: 'Subscription',
+      targetId: subscription._id,
+      metadata: {
+        planCode: plan.code,
+        status: subscription.status,
+        endDate,
+      },
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: `Assigned ${plan.name} plan (${subscription.status}) to ${restaurant.name}.`,
+      data: {
+        id: subscription._id.toString(),
+        restaurantId: restaurant._id.toString(),
+        planCode: subscription.planCode,
+        status: subscription.status,
+        billingCycle: subscription.billingCycle,
+        endDate: subscription.endDate,
+        gracePeriodEndsAt: subscription.gracePeriodEndsAt,
+      },
+    });
+  }
+);
+
+export const listAdminAuditLogs = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const query = (res.locals.validated?.query ?? {}) as {
+      page?: number;
+      limit?: number;
+      action?: string;
+      restaurantId?: string;
+    };
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 25;
+    const skip = (page - 1) * limit;
+
+    const filter: Record<string, unknown> = {};
+    if (query.action) filter.action = { $regex: query.action, $options: 'i' };
+    if (query.restaurantId) {
+      filter.restaurantId = assertValidObjectId(query.restaurantId, 'restaurantId');
+    }
+
+    const [items, total] = await Promise.all([
+      AuditLog.find(filter)
+        .populate('actorUserId', 'name email role')
+        .populate('restaurantId', 'name slug')
+        .sort({ timestamp: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      AuditLog.countDocuments(filter),
+    ]);
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Audit logs fetched successfully.',
+      data: items,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
+  }
+);
+
+export const getPlatformSettings = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const settings = await entitlementService.getOrCreatePlatformSettings();
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Platform settings loaded.',
+      data: settings,
+    });
+  }
+);
+
+export const updatePlatformSettings = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const current = await entitlementService.getOrCreatePlatformSettings();
+    if (req.body.defaultTrialDays !== undefined) current.defaultTrialDays = req.body.defaultTrialDays;
+    if (req.body.gracePeriodDays !== undefined) current.gracePeriodDays = req.body.gracePeriodDays;
+    if (req.body.maintenanceMode !== undefined) current.maintenanceMode = req.body.maintenanceMode;
+    if (req.body.supportEmail !== undefined) current.supportEmail = req.body.supportEmail;
+    if (req.body.allowSelfServiceRegistration !== undefined) {
+      current.allowSelfServiceRegistration = req.body.allowSelfServiceRegistration;
+    }
+    await current.save();
+
+    await auditService.record({
+      actorUserId: req.auth!.userId,
+      action: 'admin.platform_settings_updated',
+      targetType: 'PlatformSettings',
+      targetId: current._id,
+      metadata: req.body,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Platform settings updated successfully.',
+      data: current,
     });
   }
 );

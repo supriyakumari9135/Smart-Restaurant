@@ -191,12 +191,30 @@ export const closeTableSession = asyncHandler(
       sessionId: String(req.params.sessionId),
       actorUserId: req.auth!.userId,
       notes: req.body.notes,
+      forceOverride: req.body.forceOverride,
+      overrideReason: req.body.overrideReason,
     });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
       message: 'Table session closed.',
       data: result,
+    });
+  }
+);
+
+export const markTableCleaned = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const table = await tablesService.markTableCleaned({
+      restaurantId: req.tenant!.restaurantId,
+      tableId: String(req.params.id),
+      actorUserId: req.auth!.userId,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Table marked cleaned and available.',
+      data: { table },
     });
   }
 );

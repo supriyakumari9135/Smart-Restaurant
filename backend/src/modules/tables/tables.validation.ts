@@ -62,6 +62,8 @@ export const openSessionSchema = z.object({
 
 export const closeSessionSchema = z.object({
   notes: z.preprocess(emptyToUndefined, z.string().trim().max(300).optional()),
+  forceOverride: z.boolean().optional(),
+  overrideReason: z.preprocess(emptyToUndefined, z.string().trim().max(240).optional()),
 });
 
 export const createReservationSchema = z.object({

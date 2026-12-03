@@ -1,13 +1,18 @@
 import mongoose from 'mongoose';
 import { HTTP_STATUS } from '../../constants/httpStatus';
+import { SOCKET_EVENTS } from '../../constants/socketEvents';
+import { Bill } from '../../models/bill.model';
 import { DiningSection, IDiningSection } from '../../models/diningSection.model';
+import { Order } from '../../models/order.model';
 import { Reservation } from '../../models/reservation.model';
 import { Restaurant } from '../../models/restaurant.model';
 import { ITable, Table, TableStatus } from '../../models/table.model';
 import { TableActivityLog } from '../../models/tableActivityLog.model';
 import { TableSession } from '../../models/tableSession.model';
 import { auditService } from '../../services/audit.service';
+import { entitlementService } from '../../services/entitlement.service';
 import { qrService } from '../../services/qr.service';
+import { realtimeService } from '../../services/realtime.service';
 import { AppError } from '../../utils/AppError';
 import { assertValidObjectId } from '../../utils/sanitize';
 import { scopeByTenant } from '../../utils/tenantRepository';
@@ -196,6 +201,7 @@ export const tablesService = {
     description?: string;
     meta: RequestClientMeta;
   }) {
+    await entitlementService.assertResourceQuota(params.restaurantId, 'TABLES');
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
     const existing = await Table.findOne(
       scopeByTenant(restaurantObjectId, { tableNumber: params.tableNumber })
@@ -262,6 +268,7 @@ export const tablesService = {
     sectionId?: string;
     meta: RequestClientMeta;
   }) {
+    await entitlementService.assertResourceQuota(params.restaurantId, 'TABLES');
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
     const section = await resolveSectionForTenant(restaurantObjectId, params.sectionId);
 
@@ -696,6 +703,8 @@ export const tablesService = {
     sessionId: string;
     actorUserId: string;
     notes?: string;
+    forceOverride?: boolean;
+    overrideReason?: string;
   }) {
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
     const tableObjectId = assertValidObjectId(params.tableId, 'table ID');
@@ -725,6 +734,43 @@ export const tablesService = {
         'This dining session is already closed',
         HTTP_STATUS.BAD_REQUEST,
         'SESSION_ALREADY_CLOSED'
+      );
+    }
+
+    // Verify unresolved orders and unpaid bills before permitting closure
+    const [unresolvedOrders, unpaidOrders, unpaidBills] = await Promise.all([
+      Order.countDocuments({
+        restaurantId: restaurantObjectId,
+        tableSessionId: tableSession._id,
+        status: { $in: ['RECEIVED', 'PREPARING', 'READY'] },
+      }),
+      Order.countDocuments({
+        restaurantId: restaurantObjectId,
+        tableSessionId: tableSession._id,
+        status: { $ne: 'CANCELLED' },
+        paymentStatus: { $ne: 'PAID' },
+      }),
+      Bill.countDocuments({
+        restaurantId: restaurantObjectId,
+        tableSessionId: tableSession._id,
+        status: 'OPEN',
+        paymentStatus: { $ne: 'PAID' },
+      }),
+    ]);
+
+    if (unresolvedOrders > 0 && !params.forceOverride) {
+      throw new AppError(
+        `Cannot close dining session with ${unresolvedOrders} unresolved kitchen/serving order(s). Serve or cancel orders first, or supply an authorized override.`,
+        HTTP_STATUS.CONFLICT,
+        'SESSION_HAS_UNRESOLVED_ORDERS'
+      );
+    }
+
+    if ((unpaidOrders > 0 || unpaidBills > 0) && !params.forceOverride) {
+      throw new AppError(
+        'Cannot close dining session while unpaid orders or open bills exist. Settle payment first or provide an authorized override.',
+        HTTP_STATUS.CONFLICT,
+        'SESSION_HAS_UNPAID_BILLS'
       );
     }
 
@@ -758,14 +804,91 @@ export const tablesService = {
         restaurantId: restaurantObjectId,
         tableId: table._id,
         actorUserId: params.actorUserId,
-        action: 'SESSION_CLOSED',
+        action: params.forceOverride ? 'SESSION_FORCE_CLOSED' : 'SESSION_CLOSED',
         previousStatus,
         newStatus: table.status,
-        details: { sessionId: tableSession._id.toString() },
+        details: {
+          sessionId: tableSession._id.toString(),
+          forceOverride: Boolean(params.forceOverride),
+          overrideReason: params.overrideReason,
+        },
       });
     });
 
+    if (params.forceOverride) {
+      await auditService.record({
+        actorUserId: params.actorUserId,
+        restaurantId: restaurantObjectId,
+        action: 'table.session_force_closed',
+        targetType: 'TableSession',
+        targetId: tableSession._id,
+        metadata: {
+          tableNumber: table.tableNumber,
+          unresolvedOrders,
+          unpaidOrders,
+          unpaidBills,
+          overrideReason: params.overrideReason,
+        },
+      });
+    }
+
+    realtimeService.emitToRestaurant(params.restaurantId, SOCKET_EVENTS.TABLE_SESSION_CLOSED, {
+      tableId: table._id.toString(),
+      tableNumber: table.tableNumber,
+      sessionId: tableSession._id.toString(),
+      tableStatus: table.status,
+    });
+    realtimeService.emitToRestaurant(params.restaurantId, SOCKET_EVENTS.TABLE_STATUS, {
+      tableId: table._id.toString(),
+      tableNumber: table.tableNumber,
+      status: table.status,
+    });
+
     return { session: tableSession, tableStatus: table.status };
+  },
+
+  async markTableCleaned(params: {
+    restaurantId: string;
+    tableId: string;
+    actorUserId: string;
+  }) {
+    const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
+    const tableObjectId = assertValidObjectId(params.tableId, 'table ID');
+    const table = await Table.findOne(scopeByTenant(restaurantObjectId, { _id: tableObjectId }));
+
+    if (!table || !table.isActive) {
+      throw new AppError('Table not found', HTTP_STATUS.NOT_FOUND, 'TABLE_NOT_FOUND');
+    }
+
+    if (table.status !== 'CLEANING') {
+      throw new AppError(
+        `Only tables in CLEANING status can be marked cleaned (current: ${table.status})`,
+        HTTP_STATUS.CONFLICT,
+        'TABLE_NOT_CLEANING'
+      );
+    }
+
+    const previousStatus = table.status;
+    table.status = 'AVAILABLE';
+    table.updatedBy = new mongoose.Types.ObjectId(params.actorUserId);
+    await table.save();
+
+    await recordTableActivity({
+      restaurantId: restaurantObjectId,
+      tableId: table._id,
+      actorUserId: params.actorUserId,
+      action: 'TABLE_CLEANED',
+      previousStatus,
+      newStatus: 'AVAILABLE',
+    });
+
+    realtimeService.emitToRestaurant(params.restaurantId, SOCKET_EVENTS.TABLE_STATUS, {
+      tableId: table._id.toString(),
+      tableNumber: table.tableNumber,
+      status: 'AVAILABLE',
+    });
+
+    return table;
   },
 
   async listReservations(params: {

@@ -1,7 +1,7 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { MailPlus, ShieldAlert, UserCheck, UserX } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Layers, MailPlus, ShieldAlert, UserCheck, UserX } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
@@ -14,6 +14,13 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { PERMISSIONS } from '@/constants/permissions';
 import { InvitableStaffRole, USER_ROLES } from '@/constants/roles';
 import { APP_ROUTES } from '@/constants/routes';
@@ -21,7 +28,10 @@ import { InviteStaffModal } from '@/features/staff/components/invite-staff-modal
 import { useDebounce } from '@/hooks/use-debounce';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-provider';
+import { diningSectionsService } from '@/services/dining-sections.service';
+import { operationsService } from '@/services/operations.service';
 import { StaffMemberItem, staffService } from '@/services/staff.service';
+import { tablesService } from '@/services/tables.service';
 
 export default function OwnerTeamPage() {
   const { user, activeMembership, hasPermission } = useAuth();
@@ -29,6 +39,35 @@ export default function OwnerTeamPage() {
   const [search, setSearch] = React.useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [inviteModalOpen, setInviteModalOpen] = React.useState(false);
+  const [assignTarget, setAssignTarget] = React.useState<StaffMemberItem | null>(null);
+  const [selectedSections, setSelectedSections] = React.useState<string[]>([]);
+  const [selectedTables, setSelectedTables] = React.useState<string[]>([]);
+
+  const sectionsQuery = useQuery({
+    queryKey: ['dining-sections', activeMembership?.restaurantId],
+    queryFn: () => diningSectionsService.listSections(),
+    enabled: Boolean(activeMembership?.restaurantId),
+  });
+
+  const tablesQuery = useQuery({
+    queryKey: ['tables', activeMembership?.restaurantId],
+    queryFn: () => tablesService.listTables({ limit: 100 }),
+    enabled: Boolean(activeMembership?.restaurantId),
+  });
+
+  const saveAssignmentsMutation = useMutation({
+    mutationFn: () =>
+      operationsService.updateStaffAssignments(assignTarget!.id, {
+        assignedSectionIds: selectedSections,
+        assignedTableIds: selectedTables,
+      }),
+    onSuccess: async () => {
+      setAssignTarget(null);
+      setActionError(null);
+      await refetch();
+    },
+    onError: (err) => setActionError(extractApiErrorMessage(err)),
+  });
 
   const canInvite = hasPermission(PERMISSIONS.USERS_INVITE);
   const canAssignRoles = hasPermission(PERMISSIONS.USERS_ASSIGN_ROLES);
@@ -108,6 +147,32 @@ export default function OwnerTeamPage() {
           status={row.status === 'ACTIVE' ? 'available' : 'cancelled'}
           label={row.status}
         />
+      ),
+    },
+    {
+      key: 'assignments',
+      header: 'Floor Scope',
+      render: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B]">
+          <span>
+            {(row.assignedSectionIds?.length ?? 0)} sections · {(row.assignedTableIds?.length ?? 0)} tables
+          </span>
+          {canUpdateStatus && row.role !== 'OWNER' && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setAssignTarget(row);
+                setSelectedSections(row.assignedSectionIds ?? []);
+                setSelectedTables(row.assignedTableIds ?? []);
+              }}
+            >
+              <Layers className="h-3.5 w-3.5 text-[#2563EB]" />
+              Assign
+            </Button>
+          )}
+        </div>
       ),
     },
     {
@@ -211,6 +276,87 @@ export default function OwnerTeamPage() {
           onOpenChange={setInviteModalOpen}
           onInvited={() => void refetch()}
         />
+
+        <Dialog open={Boolean(assignTarget)} onOpenChange={(o) => !o && setAssignTarget(null)}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Floor Assignments — {assignTarget?.name}</DialogTitle>
+              <DialogDescription>
+                Assign dining sections or specific tables covered by this team member.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <p className="mb-2 text-xs font-semibold text-[#111827]">Dining Sections</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(sectionsQuery.data ?? []).map((sec) => {
+                    const checked = selectedSections.includes(sec.id);
+                    return (
+                      <label
+                        key={sec.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5E7EB] p-2 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setSelectedSections((prev) =>
+                              e.target.checked
+                                ? [...prev, sec.id]
+                                : prev.filter((id) => id !== sec.id)
+                            )
+                          }
+                        />
+                        <span>{sec.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 text-xs font-semibold text-[#111827]">Specific Tables</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(tablesQuery.data?.items ?? []).map((tbl) => {
+                    const checked = selectedTables.includes(tbl.id);
+                    return (
+                      <label
+                        key={tbl.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5E7EB] p-2 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setSelectedTables((prev) =>
+                              e.target.checked
+                                ? [...prev, tbl.id]
+                                : prev.filter((id) => id !== tbl.id)
+                            )
+                          }
+                        />
+                        <span>Table {tbl.tableNumber}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setAssignTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={saveAssignmentsMutation.isPending}
+                  onClick={() => saveAssignmentsMutation.mutate()}
+                >
+                  Save Assignments
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </ProtectedRoute>
   );

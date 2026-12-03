@@ -6,6 +6,14 @@ export function buildRestaurantRoom(restaurantId: string): string {
   return `restaurant:${restaurantId}`;
 }
 
+export function buildKitchenRoom(restaurantId: string): string {
+  return `restaurant:${restaurantId}:kitchen`;
+}
+
+export function buildWaitersRoom(restaurantId: string): string {
+  return `restaurant:${restaurantId}:waiters`;
+}
+
 export function buildPublicMenuRoom(slug: string): string {
   return `public:menu:${slug.toLowerCase()}`;
 }
@@ -35,6 +43,62 @@ export const realtimeService = {
       emittedAt: new Date().toISOString(),
     });
     logger.info('Socket event emitted to restaurant room', { event, room });
+  },
+
+  emitToKitchen(
+    restaurantId: string,
+    event: SocketEventName,
+    payload: Record<string, unknown>
+  ): void {
+    const io = getSocketServer();
+    if (!io) {
+      return;
+    }
+    const room = buildKitchenRoom(restaurantId);
+    io.to(room).emit(event, {
+      ...payload,
+      restaurantId,
+      emittedAt: new Date().toISOString(),
+    });
+    logger.info('Socket event emitted to kitchen room', { event, room });
+  },
+
+  emitToWaiters(
+    restaurantId: string,
+    event: SocketEventName,
+    payload: Record<string, unknown>
+  ): void {
+    const io = getSocketServer();
+    if (!io) {
+      return;
+    }
+    const room = buildWaitersRoom(restaurantId);
+    io.to(room).emit(event, {
+      ...payload,
+      restaurantId,
+      emittedAt: new Date().toISOString(),
+    });
+    logger.info('Socket event emitted to waiters room', { event, room });
+  },
+
+  emitToTable(
+    restaurantId: string,
+    tableId: string,
+    event: SocketEventName,
+    payload: Record<string, unknown>
+  ): void {
+    const io = getSocketServer();
+    if (!io) {
+      return;
+    }
+    const room = `table:${restaurantId}:${tableId}`;
+    io.to(room).emit(event, {
+      ...payload,
+      restaurantId,
+      tableId,
+      emittedAt: new Date().toISOString(),
+    });
+    logger.info('Socket event emitted to table room', { event, room });
   },
 
   /**

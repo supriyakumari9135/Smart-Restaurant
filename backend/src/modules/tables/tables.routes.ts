@@ -20,6 +20,7 @@ import {
   listTableFloors,
   listTables,
   listTablesWithQr,
+  markTableCleaned,
   openTableSession,
   regenerateTableQr,
   updateReservationStatus,
@@ -104,6 +105,12 @@ tablesRouter.patch(
   requirePermission(PERMISSIONS.TABLES_UPDATE),
   validateRequest({ body: updateTableStatusSchema }),
   updateTableStatus
+);
+
+tablesRouter.post(
+  '/:id/mark-cleaned',
+  requirePermission(PERMISSIONS.TABLES_UPDATE),
+  markTableCleaned
 );
 
 tablesRouter.delete('/:id', requirePermission(PERMISSIONS.TABLES_DELETE), deleteTable);

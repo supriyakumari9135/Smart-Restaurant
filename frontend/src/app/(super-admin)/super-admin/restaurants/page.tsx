@@ -1,7 +1,7 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { ShieldCheck, ShieldOff } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { CreditCard, ShieldCheck, ShieldOff } from 'lucide-react';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { DataTable, DataTableColumn } from '@/components/common/data-table';
@@ -13,6 +13,13 @@ import { StatusBadge } from '@/components/common/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useDebounce } from '@/hooks/use-debounce';
 import { extractApiErrorMessage } from '@/lib/api-client';
@@ -24,6 +31,29 @@ export default function SuperAdminRestaurantsPage() {
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState('');
   const debouncedSearch = useDebounce(search, 300);
+  const [planTarget, setPlanTarget] = React.useState<AdminRestaurantItem | null>(null);
+  const [selectedPlanCode, setSelectedPlanCode] = React.useState<
+    'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE'
+  >('STARTER');
+  const [selectedSubStatus, setSelectedSubStatus] = React.useState<
+    'TRIALING' | 'ACTIVE' | 'GRACE_PERIOD' | 'EXPIRED'
+  >('ACTIVE');
+
+  const assignMutation = useMutation({
+    mutationFn: () =>
+      adminService.assignSubscription({
+        restaurantId: planTarget!.id,
+        planCode: selectedPlanCode,
+        billingCycle: 'MONTHLY',
+        status: selectedSubStatus,
+      }),
+    onSuccess: async () => {
+      setPlanTarget(null);
+      setActionError(null);
+      await refetch();
+    },
+    onError: (err) => setActionError(extractApiErrorMessage(err)),
+  });
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['admin', 'restaurants', debouncedSearch],
@@ -86,30 +116,47 @@ export default function SuperAdminRestaurantsPage() {
       key: 'actions',
       header: 'Control',
       align: 'right',
-      render: (row) =>
-        row.status === 'ACTIVE' ? (
+      render: (row) => (
+        <div className="flex justify-end gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="text-[#EF4444]"
-            onClick={() => void handleStatusChange(row.id, 'SUSPENDED')}
+            onClick={() => {
+              setPlanTarget(row);
+              setSelectedPlanCode(
+                (row.subscription.plan as 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE') || 'STARTER'
+              );
+            }}
           >
-            <ShieldOff className="h-3.5 w-3.5" />
-            Suspend
+            <CreditCard className="h-3.5 w-3.5 text-[#8B5CF6]" />
+            Plan
           </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="text-[#10B981]"
-            onClick={() => void handleStatusChange(row.id, 'ACTIVE')}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Reactivate
-          </Button>
-        ),
+          {row.status === 'ACTIVE' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="text-[#EF4444]"
+              onClick={() => void handleStatusChange(row.id, 'SUSPENDED')}
+            >
+              <ShieldOff className="h-3.5 w-3.5" />
+              Suspend
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="text-[#10B981]"
+              onClick={() => void handleStatusChange(row.id, 'ACTIVE')}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Reactivate
+            </Button>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -158,6 +205,64 @@ export default function SuperAdminRestaurantsPage() {
             )}
           </CardContent>
         </Card>
+        <Dialog open={Boolean(planTarget)} onOpenChange={(o) => !o && setPlanTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Assign Plan — {planTarget?.name}</DialogTitle>
+              <DialogDescription>
+                Update SaaS tier and entitlement window for this tenant.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold">Subscription Plan</label>
+                <select
+                  value={selectedPlanCode}
+                  onChange={(e) =>
+                    setSelectedPlanCode(
+                      e.target.value as 'TRIAL' | 'STARTER' | 'GROWTH' | 'ENTERPRISE'
+                    )
+                  }
+                  className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="TRIAL">TRIAL</option>
+                  <option value="STARTER">STARTER</option>
+                  <option value="GROWTH">GROWTH</option>
+                  <option value="ENTERPRISE">ENTERPRISE</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Status</label>
+                <select
+                  value={selectedSubStatus}
+                  onChange={(e) =>
+                    setSelectedSubStatus(
+                      e.target.value as 'TRIALING' | 'ACTIVE' | 'GRACE_PERIOD' | 'EXPIRED'
+                    )
+                  }
+                  className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="TRIALING">TRIALING</option>
+                  <option value="GRACE_PERIOD">GRACE_PERIOD</option>
+                  <option value="EXPIRED">EXPIRED</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setPlanTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={assignMutation.isPending}
+                  onClick={() => assignMutation.mutate()}
+                >
+                  Assign Plan
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </ProtectedRoute>
   );

@@ -38,7 +38,17 @@ Connection lifecycle includes:
 | `menuImages` | Tenant (`restaurantId`) | Tenant-tracked food/category image metadata preventing cross-tenant asset deletion |
 | `orders` | Tenant (`restaurantId`) | Dine-in orders with atomic `orderNumber`, immutable item/addon price snapshots, minor-unit totals, hashed `orderAccessTokenHash`, and unique `idempotencyKey` |
 | `orderCounters` | Tenant (`restaurantId`) | Per-restaurant yearly atomic sequence counter (`{ restaurantId, year }`) |
-| `payments` | Tenant (`restaurantId`) | Planned Future: Payment transactions, gateway references, payment method |
+| `serviceRequests` | Tenant (`restaurantId`) | Guest QR service calls (`CALL_WAITER`, `WATER`, `CUTLERY`, `BILL`) with status & assignee |
+| `staffTasks` | Tenant (`restaurantId`) | Operational waiter/cleaning/service shift tasks |
+| `wifiSettings` | Tenant (`restaurantId`) | AES-256-GCM encrypted guest Wi-Fi password and SSID config |
+| `bills` | Tenant (`restaurantId`) | Aggregated immutable session invoices (`BILL-YYYY-0001`) with integer minor-unit totals |
+| `billCounters` | Tenant (`restaurantId`) | Per-restaurant yearly atomic bill sequence counter |
+| `payments` | Tenant (`restaurantId`) | Cash counter & verified online gateway payment intents, webhook event IDs & refunds |
+| `reviews` | Tenant (`restaurantId`) | Session-unique guest ratings, comments, and owner replies |
+| `notifications` | Tenant (`restaurantId`) | Role-targeted operational inbox alerts (`ORDER`, `SERVICE_REQUEST`, `PAYMENT`, `REVIEW`) |
+| `subscriptionPlans` | Platform | SaaS subscription tiers (`TRIAL`, `STARTER`, `GROWTH`, `ENTERPRISE`) and quota limits |
+| `subscriptions` | Tenant (`restaurantId`) | Per-restaurant active/trial/grace/expired subscription status & renewal windows |
+| `platformSettings` | Platform | Global SaaS defaults (`defaultTrialDays`, `gracePeriodDays`, registration & maintenance flags) |
 
 ---
 

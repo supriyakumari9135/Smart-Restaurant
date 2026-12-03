@@ -58,3 +58,27 @@ export const updateStaffRoleSchema = z.object({
 export const updateStaffStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'REMOVED']),
 });
+
+export const updateStaffAssignmentsSchema = z.object({
+  assignedSectionIds: z.array(z.string().trim()).max(50).default([]),
+  assignedTableIds: z.array(z.string().trim()).max(100).default([]),
+});
+
+export const listStaffTasksQuerySchema = z.object({
+  status: z.enum(['PENDING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+  taskType: z.enum(['SERVING', 'CLEANING', 'ASSISTANCE', 'OTHER']).optional(),
+  assignedToMe: z.coerce.boolean().optional(),
+});
+
+export const createStaffTaskSchema = z.object({
+  taskType: z.enum(['SERVING', 'CLEANING', 'ASSISTANCE', 'OTHER']).default('ASSISTANCE'),
+  title: z.string().trim().min(2, 'Task title is required').max(140),
+  description: z.string().trim().max(400).optional(),
+  tableId: z.string().trim().optional(),
+  assignedToUserId: z.string().trim().optional(),
+  priority: z.enum(['NORMAL', 'HIGH']).default('NORMAL'),
+});
+
+export const updateStaffTaskStatusSchema = z.object({
+  status: z.enum(['PENDING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+});

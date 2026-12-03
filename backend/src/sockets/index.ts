@@ -1,14 +1,21 @@
 import mongoose from 'mongoose';
 import { Server as SocketIOServer, Socket } from 'socket.io';
+import {
+  Permission,
+  PERMISSIONS,
+  resolveEffectivePermissions,
+} from '../constants/permissions';
 import { SOCKET_EVENTS } from '../constants/socketEvents';
 import { Order } from '../models/order.model';
 import { Restaurant } from '../models/restaurant.model';
 import { RestaurantMembership } from '../models/restaurantMembership.model';
 import { User } from '../models/user.model';
 import {
+  buildKitchenRoom,
   buildPublicMenuRoom,
   buildPublicOrderRoom,
   buildRestaurantRoom,
+  buildWaitersRoom,
 } from '../services/realtime.service';
 import { hashToken, timingSafeEqualHex } from '../utils/crypto';
 import { verifyAccessToken } from '../utils/jwt';
@@ -17,6 +24,7 @@ import { logger } from '../utils/logger';
 interface SocketAuthContext {
   userId: string;
   restaurantId?: string;
+  permissions: Set<Permission>;
   isSuperAdmin: boolean;
 }
 
@@ -44,6 +52,7 @@ async function resolveSocketAuth(socket: Socket): Promise<SocketAuthContext | nu
   }
 
   let restaurantId: string | undefined;
+  let permissions = new Set<Permission>();
   if (!user.isSuperAdmin && payload.restaurantId && mongoose.isValidObjectId(payload.restaurantId)) {
     const membership = await RestaurantMembership.findOne({
       userId: user._id,
@@ -52,12 +61,16 @@ async function resolveSocketAuth(socket: Socket): Promise<SocketAuthContext | nu
     });
     if (membership) {
       restaurantId = membership.restaurantId.toString();
+      permissions = new Set(
+        resolveEffectivePermissions(membership.role, membership.permissions)
+      );
     }
   }
 
   return {
     userId: user._id.toString(),
     restaurantId,
+    permissions,
     isSuperAdmin: user.isSuperAdmin,
   };
 }
@@ -81,6 +94,12 @@ export function registerSocketHandlers(io: SocketIOServer): void {
 
     if (authCtx?.restaurantId) {
       void socket.join(buildRestaurantRoom(authCtx.restaurantId));
+      if (authCtx.permissions.has(PERMISSIONS.KITCHEN_READ)) {
+        void socket.join(buildKitchenRoom(authCtx.restaurantId));
+      }
+      if (authCtx.permissions.has(PERMISSIONS.STAFF_READ)) {
+        void socket.join(buildWaitersRoom(authCtx.restaurantId));
+      }
     }
 
     logger.info('Socket client connected', {
@@ -95,13 +114,25 @@ export function registerSocketHandlers(io: SocketIOServer): void {
         const roomName = typeof payload === 'string' ? payload : String(payload?.room ?? '');
 
         if (roomName.startsWith('restaurant:')) {
-          const targetRestaurantId = roomName.slice('restaurant:'.length).split(':')[0];
+          const segments = roomName.slice('restaurant:'.length).split(':');
+          const targetRestaurantId = segments[0];
+          const subRoom = segments[1];
           if (!authCtx?.restaurantId || authCtx.restaurantId !== targetRestaurantId) {
             ack?.({
               ok: false,
               code: 'FORBIDDEN_ROOM',
               message: 'Not authorized to join this restaurant room',
             });
+            return;
+          }
+
+          if (subRoom === 'kitchen' && !authCtx.permissions.has(PERMISSIONS.KITCHEN_READ)) {
+            ack?.({ ok: false, code: 'FORBIDDEN_ROOM', message: 'Missing kitchen permission' });
+            return;
+          }
+
+          if (subRoom === 'waiters' && !authCtx.permissions.has(PERMISSIONS.STAFF_READ)) {
+            ack?.({ ok: false, code: 'FORBIDDEN_ROOM', message: 'Missing staff permission' });
             return;
           }
 

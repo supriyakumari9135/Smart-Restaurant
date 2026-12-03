@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { CartDrawerPanel } from '@/features/customer-order/components/cart-drawer-panel';
 import { FoodDetailSheet } from '@/features/customer-order/components/food-detail-sheet';
+import { CustomerTableServicesBar } from '@/features/customer-order/components/table-services-panel';
 import {
   BestsellerBadge,
   DietaryBadge,
@@ -254,6 +255,16 @@ export default function CustomerQrOrderingPage() {
                   {restaurant.address.street}, {restaurant.address.city}
                 </p>
               )}
+
+              <div className="pt-1">
+                <CustomerTableServicesBar
+                  restaurantSlug={restaurantSlug}
+                  qrToken={qrToken}
+                  tableNumber={table.tableNumber}
+                  sessionActive={session.isValid}
+                  currency={currency}
+                />
+              </div>
 
               <div className="pt-1">
                 <Button type="button" variant="orange" onClick={scrollToMenu}>

@@ -30,6 +30,14 @@ export const APP_ROUTES = {
   OWNER_MENU_ADDONS: '/owner/menu/addons',
   OWNER_MENU_SETTINGS: '/owner/menu/settings',
   OWNER_MENU_PREVIEW: '/owner/menu/preview',
+  OWNER_ORDERS: '/owner/orders',
+  OWNER_SERVICE_REQUESTS: '/owner/service-requests',
+  OWNER_BILLING: '/owner/billing',
+  OWNER_PAYMENTS: '/owner/payments',
+  OWNER_ANALYTICS: '/owner/analytics',
+  OWNER_REVIEWS: '/owner/reviews',
+  OWNER_WIFI: '/owner/wifi',
+  OWNER_NOTIFICATIONS: '/owner/notifications',
 
   STAFF_DASHBOARD: '/staff/dashboard',
   STAFF_PROFILE: '/staff/profile',
@@ -38,6 +46,8 @@ export const APP_ROUTES = {
 
   SUPER_ADMIN_DASHBOARD: '/super-admin/dashboard',
   SUPER_ADMIN_RESTAURANTS: '/super-admin/restaurants',
+  SUPER_ADMIN_PLANS: '/super-admin/plans',
+  SUPER_ADMIN_AUDIT_LOGS: '/super-admin/audit-logs',
   SUPER_ADMIN_USERS: '/super-admin/users',
   SUPER_ADMIN_SETTINGS: '/super-admin/settings',
 

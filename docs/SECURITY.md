@@ -47,3 +47,12 @@ Audit metadata explicitly redacts/strips password, token, secret, authorization,
 - **No Plaintext Storage**: `tables` stores only `qrToken` (SHA-256 hex digest with a unique index) plus `qrTokenCiphertext` (AES-256-GCM encrypted using a key derived from `COOKIE_SECRET`, `select: false`, stripped from JSON serialization).
 - **QR Rotation**: Regenerating a table QR generates a fresh token, replaces the hash and ciphertext, increments `qrVersion`, and immediately invalidates previously printed QR URLs.
 - **Public Endpoint Isolation & Rate Limiting**: `GET /api/v1/public/qr/:token` uses `publicQrRateLimiter`, verifies the SHA-256 hash using `timingSafeEqualHex`, confirms restaurant and table active status, and projects ONLY public-safe fields (`restaurant.displayName`, `slug`, `logo`, `coverImage`, `restaurantType`, `description`, `address`, `branding`, `table.tableNumber/displayName/capacity/floor/qrVersion`, and `settings.qrOrderingReady/showRestaurantName/showTableNumber`). Owner, staff, session, and internal identifiers are never returned.
+
+---
+
+## 6. Operational, Payment & SaaS Security
+
+- **Guest Wi-Fi Encryption**: Guest Wi-Fi passwords in `WiFiSettings` are AES-256-GCM encrypted (`encryptValue` / `decryptValue`) and retrieved only with valid restaurant + table QR verification.
+- **Cryptographic Payment Integrity**: Online gateways (Razorpay/Cashfree) verify HMAC-SHA256 client payment signatures and raw-body webhook signatures with event-ID deduplication (`processedWebhookEventIds`) preventing replay double-crediting. Missing gateway credentials fail closed with `503 PAYMENT_PROVIDER_UNCONFIGURED`.
+- **Safe Session Closure & Audited Overrides**: Active dining sessions with unresolved kitchen tickets or unpaid bills cannot be closed accidentally (`409`); manager/staff `forceOverride` actions require notes and write immutable `table.session_force_closed` audit logs.
+- **SaaS Subscription Governance**: Resource quota enforcement (`STAFF`, `TABLES`, `MENU_ITEMS`) runs server-side while expired plans always preserve read access to historical orders, bills, analytics, and audit records.

@@ -14,6 +14,7 @@ import {
 } from '../../models/menuItem.model';
 import { Restaurant } from '../../models/restaurant.model';
 import { auditService } from '../../services/audit.service';
+import { entitlementService } from '../../services/entitlement.service';
 import { menuCacheService } from '../../services/menuCache.service';
 import { realtimeService } from '../../services/realtime.service';
 import { AppError } from '../../utils/AppError';
@@ -388,6 +389,7 @@ export const menuItemService = {
     actorUserId: string;
     input: CreateMenuItemInput;
   }) {
+    await entitlementService.assertResourceQuota(params.restaurantId, 'MENU_ITEMS');
     const [category, addonObjectIds] = await Promise.all([
       assertCategoryOwnership(params.restaurantId, params.input.categoryId),
       assertAddonGroupsOwnership(params.restaurantId, params.input.addonGroupIds),

@@ -37,3 +37,11 @@ export const createPublicOrderSchema = z.object({
 export type CreatePublicOrderInput = z.infer<typeof createPublicOrderSchema>;
 export type OrderItemInput = z.infer<typeof orderItemInputSchema>;
 export type SelectedAddonInput = z.infer<typeof selectedAddonInputSchema>;
+
+export const updateOrderStatusSchema = z.object({
+  status: z.enum(['RECEIVED', 'PREPARING', 'READY', 'SERVED', 'CANCELLED']),
+  note: z.string().trim().max(240).optional(),
+  cancelReason: z.string().trim().max(240).optional(),
+});
+
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;

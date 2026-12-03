@@ -23,12 +23,17 @@ export const COLLECTIONS = {
   ORDERS: 'orders',
   ORDER_ITEMS: 'orderItems',
   ORDER_COUNTERS: 'orderCounters',
+  BILLS: 'bills',
+  BILL_COUNTERS: 'billCounters',
   SERVICE_REQUESTS: 'serviceRequests',
   STAFF_TASKS: 'staffTasks',
   PAYMENTS: 'payments',
   REVIEWS: 'reviews',
   NOTIFICATIONS: 'notifications',
   WIFI_SETTINGS: 'wifiSettings',
+  SUBSCRIPTION_PLANS: 'subscriptionPlans',
+  SUBSCRIPTIONS: 'subscriptions',
+  PLATFORM_SETTINGS: 'platformSettings',
 } as const;
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];

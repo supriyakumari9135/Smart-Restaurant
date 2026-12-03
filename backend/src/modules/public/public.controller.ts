@@ -7,7 +7,13 @@ import { Table } from '../../models/table.model';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { hashToken, timingSafeEqualHex } from '../../utils/crypto';
+import { billingService } from '../billing/billing.service';
 import { publicMenuService } from '../menu/publicMenu.service';
+import { paymentsService } from '../payments/payments.service';
+import { reviewsService } from '../reviews/reviews.service';
+import { serviceRequestsService } from '../service-requests/serviceRequests.service';
+import { wifiService } from '../wifi/wifi.service';
+import { OnlinePaymentProvider } from '../../services/paymentProvider.service';
 
 export const resolvePublicQrToken = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
@@ -142,6 +148,109 @@ export const getPublicRestaurantAvailability = asyncHandler(
     res.status(HTTP_STATUS.OK).json({
       success: true,
       message: 'Public restaurant availability loaded.',
+      data,
+    });
+  }
+);
+
+export const createPublicServiceRequest = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const data = await serviceRequestsService.createPublicRequest({
+      slug,
+      qrToken: req.body.qrToken,
+      requestType: req.body.requestType,
+      description: req.body.description,
+    });
+
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message: 'Service request sent to restaurant staff.',
+      data,
+    });
+  }
+);
+
+export const listPublicServiceRequestsByQr = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const qrToken = String(req.params.qrToken ?? '').trim();
+    const data = await serviceRequestsService.listPublicRequestsByQr({ slug, qrToken });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Table service requests loaded.',
+      data,
+    });
+  }
+);
+
+export const getPublicWifiByQr = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const qrToken = String(req.params.qrToken ?? '').trim();
+    const data = await wifiService.getPublicWifiByQr({ slug, qrToken });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Guest Wi-Fi info loaded.',
+      data,
+    });
+  }
+);
+
+export const getPublicBillByQr = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const qrToken = String(req.params.qrToken ?? '').trim();
+    const data = await billingService.getPublicBillByQr({ slug, qrToken });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Session bill loaded.',
+      data,
+    });
+  }
+);
+
+export const createPublicPaymentIntentByQr = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const qrToken = String(req.params.qrToken ?? '').trim();
+    const data = await paymentsService.createPublicOnlinePaymentByQr({
+      slug,
+      qrToken,
+      billId: req.body.billId,
+      provider: req.body.provider as OnlinePaymentProvider,
+      idempotencyKey: req.body.idempotencyKey,
+    });
+
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message: 'Payment intent initiated.',
+      data,
+    });
+  }
+);
+
+export const createPublicReview = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const data = await reviewsService.createPublicReview({
+      slug,
+      qrToken: req.body.qrToken,
+      customerName: req.body.customerName,
+      overallRating: req.body.overallRating,
+      foodRating: req.body.foodRating,
+      serviceRating: req.body.serviceRating,
+      cleanlinessRating: req.body.cleanlinessRating,
+      ambienceRating: req.body.ambienceRating,
+      comment: req.body.comment,
+    });
+
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message: 'Thank you for your feedback!',
       data,
     });
   }

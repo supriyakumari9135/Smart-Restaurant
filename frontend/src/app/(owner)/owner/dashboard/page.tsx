@@ -1,164 +1,376 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import {
-  Building2,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
   ChefHat,
-  MailPlus,
+  Circle,
+  ClipboardList,
+  DollarSign,
+  HandPlatter,
   QrCode,
-  ShieldCheck,
+  Receipt,
+  Sparkles,
+  Star,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { ProtectedRoute } from '@/components/auth/protected-route';
+import { ErrorState } from '@/components/common/error-state';
+import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PERMISSIONS } from '@/constants/permissions';
-import { USER_ROLES } from '@/constants/roles';
 import { APP_ROUTES } from '@/constants/routes';
+import { useOperationsSocket } from '@/hooks/use-operations-socket';
+import { extractApiErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-provider';
+import { analyticsService } from '@/services/analytics.service';
+import { operationsService } from '@/services/operations.service';
 
-export default function AuthenticatedOwnerDashboardPage() {
-  const { user, activeMembership, permissions, hasPermission } = useAuth();
+export default function OwnerDashboardPage() {
+  const { activeMembership, hasPermission } = useAuth();
+  const { connected } = useOperationsSocket();
+
+  const overviewQuery = useQuery({
+    queryKey: ['analytics-overview', '7d'],
+    queryFn: () => analyticsService.getOverview({ range: '7d' }),
+    refetchInterval: connected ? 30000 : 12000,
+  });
+
+  const entitlementsQuery = useQuery({
+    queryKey: ['restaurant-entitlements'],
+    queryFn: () => operationsService.getRestaurantEntitlements(),
+  });
+
+  const overview = overviewQuery.data;
+  const currency = overview?.currency ?? 'USD';
 
   return (
-    <ProtectedRoute
-      allowedRoles={[USER_ROLES.OWNER, USER_ROLES.MANAGER]}
-      requiredPermissions={[PERMISSIONS.DASHBOARD_READ]}
-    >
+    <ProtectedRoute requiredPermissions={[PERMISSIONS.RESTAURANT_READ]}>
       <div className="space-y-6">
         <PageHeader
-          title={`Welcome, ${user?.name ?? 'Owner'}`}
-          description={`Managing ${activeMembership?.restaurantName ?? 'your restaurant'} with strict tenant isolation.`}
-          badge={<Badge variant="purple">{activeMembership?.role}</Badge>}
+          title={`${activeMembership?.restaurantName ?? 'Restaurant'} Operations`}
+          description="Live tenant revenue, active dine-in orders, kitchen status, and onboarding progress."
+          badge={
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={connected ? 'green' : 'yellow'}>
+                {connected ? 'Realtime Connected' : 'Sync Polling'}
+              </Badge>
+              {entitlementsQuery.data?.subscription && (
+                <Badge
+                  variant={
+                    entitlementsQuery.data.subscription.status === 'ACTIVE'
+                      ? 'purple'
+                      : entitlementsQuery.data.inGracePeriod
+                        ? 'yellow'
+                        : 'default'
+                  }
+                >
+                  {entitlementsQuery.data.subscription.planCode} ·{' '}
+                  {entitlementsQuery.data.subscription.status}
+                </Badge>
+              )}
+            </div>
+          }
           actions={
-            <>
-              {hasPermission(PERMISSIONS.USERS_INVITE) && (
-                <Button size="sm" asChild>
-                  <Link href={APP_ROUTES.OWNER_INVITATIONS}>
-                    <MailPlus className="h-4 w-4" />
-                    Invite Staff
+            <div className="flex flex-wrap gap-2">
+              {hasPermission(PERMISSIONS.KITCHEN_READ) && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={APP_ROUTES.KITCHEN_DASHBOARD}>
+                    <ChefHat className="h-4 w-4" />
+                    Open KDS
                   </Link>
                 </Button>
               )}
-              <Button variant="outline" size="sm" asChild>
-                <Link href={APP_ROUTES.OWNER_RESTAURANT_PROFILE}>
-                  <Building2 className="h-4 w-4 text-[#2563EB]" />
-                  Restaurant Profile
-                </Link>
-              </Button>
-            </>
+              {hasPermission(PERMISSIONS.ANALYTICS_READ) && (
+                <Button size="sm" asChild>
+                  <Link href={APP_ROUTES.OWNER_ANALYTICS}>
+                    <BarChart3 className="h-4 w-4" />
+                    Full Analytics
+                  </Link>
+                </Button>
+              )}
+            </div>
           }
         />
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Active Workspace"
-            value={activeMembership?.restaurantName ?? '—'}
-            subtitle={`Status: ${activeMembership?.restaurantStatus ?? 'ACTIVE'}`}
-            icon={Building2}
-            accent="blue"
+        {overviewQuery.isLoading ? (
+          <LoadingState variant="skeleton" rows={5} />
+        ) : overviewQuery.error ? (
+          <ErrorState
+            message={extractApiErrorMessage(overviewQuery.error)}
+            onRetry={() => void overviewQuery.refetch()}
           />
-          <StatCard
-            title="Your Role"
-            value={activeMembership?.role ?? 'OWNER'}
-            subtitle="Scoped from active membership"
-            icon={ShieldCheck}
-            accent="purple"
-          />
-          <StatCard
-            title="Granted Permissions"
-            value={String(permissions.length)}
-            subtitle="Server-verified RBAC"
-            icon={Users}
-            accent="green"
-          />
-          <StatCard
-            title="Phase 3+ Modules"
-            value="Ready"
-            subtitle="Tables, QR Menu & KDS next"
-            icon={QrCode}
-            accent="orange"
-          />
-        </div>
+        ) : overview ? (
+          <>
+            {/* Live KPIs */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard
+                title="Collected Paid Revenue (7d)"
+                value={`${currency} ${overview.kpis.collectedPaidRevenue.toFixed(2)}`}
+                subtitle={`Unpaid open: ${currency} ${overview.kpis.unpaidOrdersValue.toFixed(2)}`}
+                icon={DollarSign}
+                accent="green"
+              />
+              <StatCard
+                title="Active Orders (7d)"
+                value={String(overview.kpis.totalOrders)}
+                subtitle={`Avg Order: ${currency} ${overview.kpis.averageOrderValue.toFixed(2)}`}
+                icon={ClipboardList}
+                accent="blue"
+              />
+              <StatCard
+                title="Occupied Tables"
+                value={`${overview.kpis.occupiedTablesCount} / ${overview.kpis.activeTablesCount}`}
+                subtitle={`${overview.kpis.activeSessionsCount} open dining sessions`}
+                icon={QrCode}
+                accent="orange"
+              />
+              <StatCard
+                title="Guest Satisfaction"
+                value={
+                  overview.kpis.totalReviews > 0 ? `${overview.kpis.averageRating} ★` : 'No reviews'
+                }
+                subtitle={`${overview.kpis.pendingServiceRequestsCount} open service requests`}
+                icon={Star}
+                accent="pink"
+              />
+            </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-7">
-            <CardHeader>
-              <CardTitle>Team &amp; Workspace Shortcuts</CardTitle>
-              <CardDescription>
-                Manage your restaurant profile, staff roles, invitations, and account security.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2">
-              {hasPermission(PERMISSIONS.USERS_READ) && (
-                <Link
-                  href={APP_ROUTES.OWNER_TEAM}
-                  className="rounded-2xl border border-[#E5E7EB] bg-white p-4 transition-colors hover:bg-[#F8FAFC]"
-                >
-                  <Users className="h-5 w-5 text-[#10B981]" />
-                  <p className="mt-2 text-sm font-bold text-[#111827]">Team Directory</p>
-                  <p className="mt-0.5 text-xs text-[#64748B]">
-                    Review staff memberships, roles, and active status.
-                  </p>
-                </Link>
-              )}
-              {hasPermission(PERMISSIONS.USERS_INVITE) && (
-                <Link
-                  href={APP_ROUTES.OWNER_INVITATIONS}
-                  className="rounded-2xl border border-[#E5E7EB] bg-white p-4 transition-colors hover:bg-[#F8FAFC]"
-                >
-                  <MailPlus className="h-5 w-5 text-[#F97316]" />
-                  <p className="mt-2 text-sm font-bold text-[#111827]">Staff Invitations</p>
-                  <p className="mt-0.5 text-xs text-[#64748B]">
-                    Invite Managers, Kitchen staff, and Waiters securely.
-                  </p>
-                </Link>
-              )}
-              <Link
-                href={APP_ROUTES.OWNER_RESTAURANT_PROFILE}
-                className="rounded-2xl border border-[#E5E7EB] bg-white p-4 transition-colors hover:bg-[#F8FAFC]"
-              >
-                <Building2 className="h-5 w-5 text-[#2563EB]" />
-                <p className="mt-2 text-sm font-bold text-[#111827]">Restaurant Profile</p>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Update restaurant contact info, address, and subscription tier.
-                </p>
-              </Link>
-              <Link
-                href={APP_ROUTES.PREVIEW_DASHBOARD}
-                className="rounded-2xl border border-[#E5E7EB] bg-white p-4 transition-colors hover:bg-[#F8FAFC]"
-              >
-                <ChefHat className="h-5 w-5 text-[#8B5CF6]" />
-                <p className="mt-2 text-sm font-bold text-[#111827]">Phase 1 UI Previews</p>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  View sample analytics, KDS, QR menu, and table designs.
-                </p>
-              </Link>
-            </CardContent>
-          </Card>
+            <div className="grid gap-6 lg:grid-cols-12">
+              {/* 7-Day Revenue & Order Volume Chart */}
+              <Card className="lg:col-span-8">
+                <CardHeader>
+                  <CardTitle>7-Day Revenue vs Gross Order Value</CardTitle>
+                  <CardDescription>
+                    Real-time MongoDB aggregation separating settled paid revenue from open tabs.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {overview.dailySeries.length === 0 ? (
+                    <div className="flex h-[240px] items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] text-xs text-[#64748B]">
+                      No order transactions recorded in the past 7 days yet.
+                    </div>
+                  ) : (
+                    <div className="h-[250px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={overview.dailySeries}>
+                          <defs>
+                            <linearGradient id="revFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                              <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                            </linearGradient>
+                            <linearGradient id="grossFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#2563EB" stopOpacity={0.25} />
+                              <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                          <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748B' }} />
+                          <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
+                          <Tooltip />
+                          <Area
+                            type="monotone"
+                            dataKey="collectedRevenue"
+                            name="Collected Revenue"
+                            stroke="#10B981"
+                            fillOpacity={1}
+                            fill="url(#revFill)"
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="grossOrderValue"
+                            name="Gross Order Value"
+                            stroke="#2563EB"
+                            fillOpacity={1}
+                            fill="url(#grossFill)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
-          <Card className="lg:col-span-5">
-            <CardHeader>
-              <CardTitle>Phase 2 Security Status</CardTitle>
-              <CardDescription>Active protections for {activeMembership?.restaurantName}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2.5 text-xs text-[#64748B]">
-              <div className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3">
-                <p className="font-semibold text-[#111827]">Tenant ID Scope</p>
-                <p className="mt-0.5 font-mono text-[11px]">{activeMembership?.restaurantId}</p>
-              </div>
-              <div className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3">
-                <p className="font-semibold text-[#111827]">Authoritative Backend RBAC</p>
-                <p className="mt-0.5">
-                  Every API call verifies your database membership and active restaurant status.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+              {/* Guided Onboarding Checklist */}
+              <Card className="lg:col-span-4">
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-[#8B5CF6]" />
+                      Launch Checklist
+                    </span>
+                    <Badge variant="purple">{overview.onboardingChecklist.percentage}%</Badge>
+                  </CardTitle>
+                  <CardDescription>
+                    {overview.onboardingChecklist.completedCount} of{' '}
+                    {overview.onboardingChecklist.totalCount} setup milestones done
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2.5">
+                  {overview.onboardingChecklist.steps.map((step) => (
+                    <div
+                      key={step.key}
+                      className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-xs"
+                    >
+                      {step.completed ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10B981]" />
+                      ) : (
+                        <Circle className="h-4 w-4 shrink-0 text-[#94A3B8]" />
+                      )}
+                      <span
+                        className={
+                          step.completed ? 'font-medium text-[#111827]' : 'text-[#64748B]'
+                        }
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              {/* Recent Orders */}
+              <Card className="lg:col-span-7">
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle>Recent Dine-In Orders</CardTitle>
+                    <CardDescription>Live ticket progression &amp; settlement status</CardDescription>
+                  </div>
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href={APP_ROUTES.OWNER_ORDERS}>
+                      View All <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </CardHeader>
+                <CardContent className="space-y-2.5">
+                  {overview.recentOrders.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-[#64748B]">
+                      No orders placed yet in this window.
+                    </p>
+                  ) : (
+                    overview.recentOrders.map((order) => (
+                      <div
+                        key={order.id}
+                        className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-xs"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-[#111827]">{order.orderNumber}</span>
+                            <Badge variant="neutral">Table {order.tableNumber}</Badge>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#64748B]">
+                            {new Date(order.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              order.status === 'SERVED'
+                                ? 'green'
+                                : order.status === 'READY'
+                                  ? 'purple'
+                                  : order.status === 'CANCELLED'
+                                    ? 'red'
+                                    : 'orange'
+                            }
+                          >
+                            {order.status}
+                          </Badge>
+                          <span className="font-bold text-[#111827]">
+                            {currency} {order.totalAmount.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Quick Operational Shortcuts & Top Sellers */}
+              <Card className="lg:col-span-5">
+                <CardHeader>
+                  <CardTitle>Top Selling Dishes &amp; Shortcuts</CardTitle>
+                  <CardDescription>High-velocity dishes &amp; instant workspace jumps</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    {overview.topItems.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">
+                        Top-selling items appear once customer orders are placed.
+                      </p>
+                    ) : (
+                      overview.topItems.slice(0, 5).map((item, idx) => (
+                        <div
+                          key={item.menuItemId}
+                          className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs"
+                        >
+                          <span className="font-semibold text-[#111827]">
+                            #{idx + 1} {item.itemName}
+                          </span>
+                          <span className="text-[#64748B]">
+                            {item.quantitySold} sold ·{' '}
+                            <strong className="text-[#111827]">
+                              {currency} {item.grossSales.toFixed(2)}
+                            </strong>
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-2">
+                    <Link
+                      href={APP_ROUTES.OWNER_BILLING}
+                      className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs transition-colors hover:bg-[#F8FAFC]"
+                    >
+                      <Receipt className="h-4 w-4 text-[#10B981]" />
+                      <p className="mt-1.5 font-bold text-[#111827]">Billing &amp; Cash</p>
+                    </Link>
+                    <Link
+                      href={APP_ROUTES.OWNER_SERVICE_REQUESTS}
+                      className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs transition-colors hover:bg-[#F8FAFC]"
+                    >
+                      <HandPlatter className="h-4 w-4 text-[#EC4899]" />
+                      <p className="mt-1.5 font-bold text-[#111827]">Service Queue</p>
+                    </Link>
+                    <Link
+                      href={APP_ROUTES.OWNER_TEAM}
+                      className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs transition-colors hover:bg-[#F8FAFC]"
+                    >
+                      <Users className="h-4 w-4 text-[#2563EB]" />
+                      <p className="mt-1.5 font-bold text-[#111827]">Staff Team</p>
+                    </Link>
+                    <Link
+                      href={APP_ROUTES.OWNER_TABLES}
+                      className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs transition-colors hover:bg-[#F8FAFC]"
+                    >
+                      <QrCode className="h-4 w-4 text-[#F97316]" />
+                      <p className="mt-1.5 font-bold text-[#111827]">Tables &amp; QR</p>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        ) : null}
       </div>
     </ProtectedRoute>
   );

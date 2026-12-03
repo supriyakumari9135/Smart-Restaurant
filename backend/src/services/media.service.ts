@@ -111,7 +111,7 @@ export const mediaService = {
       throw new AppError('Image payload is required', HTTP_STATUS.BAD_REQUEST, 'IMAGE_REQUIRED');
     }
 
-    if (env.CLOUDINARY.IS_CONFIGURED) {
+    if (env.CLOUDINARY.IS_CONFIGURED && !env.IS_TEST) {
       const uploaded = await cloudinary.uploader.upload(trimmed, {
         folder: `smart-restaurant-os/${params.restaurantId}/${params.assetType}`,
         resource_type: 'image',
@@ -158,7 +158,7 @@ export const mediaService = {
    * Never exposes CLOUDINARY_API_SECRET to callers.
    */
   createSignedMenuUploadParams(params: { restaurantId: string; folder?: 'items' | 'categories' }) {
-    if (!env.CLOUDINARY.IS_CONFIGURED) {
+    if (!env.CLOUDINARY.IS_CONFIGURED || env.IS_TEST) {
       return {
         configured: false as const,
         fallbackEndpoint: '/api/v1/menu/images/upload',
@@ -237,7 +237,7 @@ export const mediaService = {
     let publicId: string;
     let storageMode: 'cloudinary' | 'placeholder';
 
-    if (env.CLOUDINARY.IS_CONFIGURED) {
+    if (env.CLOUDINARY.IS_CONFIGURED && !env.IS_TEST) {
       const uploadResult = await new Promise<{ secure_url: string; public_id: string }>(
         (resolve, reject) => {
           const stream = cloudinary.uploader.upload_stream(

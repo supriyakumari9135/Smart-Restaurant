@@ -7,6 +7,7 @@ import {
 } from '../../middleware/auth.middleware';
 import { validateRequest } from '../../middleware/validate';
 import {
+  getRestaurantEntitlements,
   getRestaurantProfile,
   getRestaurantSettings,
   updateRestaurantProfile,
@@ -54,6 +55,12 @@ restaurantsRouter.put(
   requirePermission(PERMISSIONS.RESTAURANT_SETTINGS_UPDATE),
   validateRequest({ body: updateRestaurantSettingsSchema }),
   updateRestaurantSettings
+);
+
+restaurantsRouter.get(
+  '/entitlements',
+  requirePermission(PERMISSIONS.RESTAURANT_READ),
+  getRestaurantEntitlements
 );
 
 export { restaurantsRouter };

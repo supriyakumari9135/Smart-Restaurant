@@ -17,10 +17,40 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ORDER_SOURCES = ['QR'] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 
+export const PAYMENT_STATUSES = [
+  'UNPAID',
+  'PENDING',
+  'PARTIALLY_PAID',
+  'PAID',
+  'FAILED',
+  'PARTIALLY_REFUNDED',
+  'REFUNDED',
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const KITCHEN_PRIORITIES = ['NORMAL', 'HIGH', 'URGENT'] as const;
+export type KitchenPriority = (typeof KITCHEN_PRIORITIES)[number];
+
+export interface IKitchenMetadata {
+  acceptedAt?: Date;
+  acceptedBy?: mongoose.Types.ObjectId;
+  startedAt?: Date;
+  readyAt?: Date;
+  servedAt?: Date;
+  cancelledAt?: Date;
+  cancelReason?: string;
+  priority: KitchenPriority;
+  isDelayed: boolean;
+  delayMinutes?: number;
+  delayReason?: string;
+  internalNotes?: string;
+}
+
 export interface IOrderStatusHistoryEntry {
   status: OrderStatus;
   changedAt: Date;
   note?: string;
+  changedBy?: mongoose.Types.ObjectId;
 }
 
 export interface IOrder extends Document {
@@ -35,6 +65,9 @@ export interface IOrder extends Document {
   customerPhone?: string;
   orderType: OrderType;
   status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  billId?: mongoose.Types.ObjectId;
+  kitchen: IKitchenMetadata;
   items: IOrderItemSnapshot[];
   subtotal: number;
   subtotalMinor: number;
@@ -77,6 +110,33 @@ const statusHistorySchema = new Schema<IOrderStatusHistoryEntry>(
       trim: true,
       maxlength: 240,
     },
+    changedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
+  },
+  { _id: false }
+);
+
+const kitchenMetadataSchema = new Schema<IKitchenMetadata>(
+  {
+    acceptedAt: { type: Date },
+    acceptedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    startedAt: { type: Date },
+    readyAt: { type: Date },
+    servedAt: { type: Date },
+    cancelledAt: { type: Date },
+    cancelReason: { type: String, trim: true, maxlength: 240 },
+    priority: {
+      type: String,
+      enum: KITCHEN_PRIORITIES,
+      default: 'NORMAL',
+      required: true,
+    },
+    isDelayed: { type: Boolean, default: false },
+    delayMinutes: { type: Number, min: 1, max: 300 },
+    delayReason: { type: String, trim: true, maxlength: 240 },
+    internalNotes: { type: String, trim: true, maxlength: 500 },
   },
   { _id: false }
 );
@@ -137,6 +197,20 @@ const orderSchema = new Schema<IOrder>(
       enum: ORDER_STATUSES,
       default: 'RECEIVED',
       required: true,
+    },
+    paymentStatus: {
+      type: String,
+      enum: PAYMENT_STATUSES,
+      default: 'UNPAID',
+      required: true,
+    },
+    billId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Bill',
+    },
+    kitchen: {
+      type: kitchenMetadataSchema,
+      default: () => ({ priority: 'NORMAL', isDelayed: false }),
     },
     items: {
       type: [orderItemSnapshotSchema],

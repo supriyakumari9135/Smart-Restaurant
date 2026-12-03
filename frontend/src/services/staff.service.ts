@@ -13,6 +13,8 @@ export interface StaffMemberItem {
   role: string;
   permissions: string[];
   status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
+  assignedSectionIds?: string[];
+  assignedTableIds?: string[];
   joinedAt?: string;
   createdAt: string;
 }

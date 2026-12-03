@@ -10,21 +10,30 @@ import { validateRequest } from '../../middleware/validate';
 import {
   acceptInvitation,
   createInvitation,
+  createStaffTask,
+  getServingQueue,
   inspectInvitation,
   listInvitations,
   listStaff,
+  listStaffTasks,
   resendInvitation,
   revokeInvitation,
+  updateStaffAssignments,
   updateStaffRole,
   updateStaffStatus,
+  updateStaffTaskStatus,
 } from './staff.controller';
 import {
   acceptInvitationSchema,
   createInvitationSchema,
+  createStaffTaskSchema,
   listPaginationQuerySchema,
+  listStaffTasksQuerySchema,
   resendInvitationSchema,
+  updateStaffAssignmentsSchema,
   updateStaffRoleSchema,
   updateStaffStatusSchema,
+  updateStaffTaskStatusSchema,
 } from './staff.validation';
 
 const staffRouter = Router();
@@ -81,6 +90,50 @@ staffRouter.delete(
   requireRestaurantMembership,
   requirePermission(PERMISSIONS.USERS_INVITE),
   revokeInvitation
+);
+
+staffRouter.get(
+  '/serving-queue',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.TABLES_READ),
+  getServingQueue
+);
+
+staffRouter.get(
+  '/tasks',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.TABLES_READ),
+  validateRequest({ query: listStaffTasksQuerySchema }),
+  listStaffTasks
+);
+
+staffRouter.post(
+  '/tasks',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.STAFF_MANAGE),
+  validateRequest({ body: createStaffTaskSchema }),
+  createStaffTask
+);
+
+staffRouter.patch(
+  '/tasks/:id/status',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.SESSIONS_MANAGE),
+  validateRequest({ body: updateStaffTaskStatusSchema }),
+  updateStaffTaskStatus
+);
+
+staffRouter.patch(
+  '/:id/assignments',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.USERS_UPDATE),
+  validateRequest({ body: updateStaffAssignmentsSchema }),
+  updateStaffAssignments
 );
 
 staffRouter.patch(
