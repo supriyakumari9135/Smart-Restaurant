@@ -97,6 +97,30 @@ export const tablesService = {
     return res.data.data!;
   },
 
+  async getTableHistory(
+    id: string,
+    page = 1,
+    limit = 8
+  ): Promise<{
+    items: TableActivityItem[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    const res = await apiClient.get<
+      ApiResponse<TableActivityItem[]> & {
+        meta?: { page: number; limit: number; total: number; totalPages: number };
+      }
+    >(`/tables/${id}/history`, { params: { page, limit } });
+    return {
+      items: res.data.data ?? [],
+      meta: res.data.meta ?? {
+        page,
+        limit,
+        total: res.data.data?.length ?? 0,
+        totalPages: 1,
+      },
+    };
+  },
+
   async updateTable(
     id: string,
     payload: Partial<{

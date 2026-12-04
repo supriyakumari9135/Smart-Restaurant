@@ -246,11 +246,19 @@ export default function OwnerTableDetailPage() {
 
   const [confirmRegenOpen, setConfirmRegenOpen] = React.useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
+  const [historyPage, setHistoryPage] = React.useState(1);
 
   const detailQuery = useQuery({
     queryKey: ['table-detail', tableId],
     queryFn: () => tablesService.getTableById(tableId),
     enabled: Boolean(tableId),
+  });
+
+  const historyQuery = useQuery({
+    queryKey: ['table-history', tableId, historyPage],
+    queryFn: () => tablesService.getTableHistory(tableId, historyPage, 8),
+    enabled: Boolean(tableId),
+    placeholderData: (prev) => prev,
   });
 
   const sectionsQuery = useQuery({
@@ -584,33 +592,74 @@ export default function OwnerTableDetailPage() {
                     Recent status changes, sessions, QR rotations, and table updates.
                   </CardDescription>
                 </CardHeader>
-                <CardContent>
-                  {recentHistory.length === 0 ? (
+                <CardContent className="space-y-4">
+                  {historyQuery.isLoading ? (
+                    <p className="text-sm text-[#64748B]">Loading activity history...</p>
+                  ) : (historyQuery.data?.items ?? recentHistory).length === 0 ? (
                     <p className="text-sm text-[#64748B]">No recorded activity yet.</p>
                   ) : (
-                    <div className="space-y-3">
-                      {recentHistory.map((log: TableActivityItem) => (
-                        <div
-                          key={log._id}
-                          className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 py-2.5 text-xs"
-                        >
-                          <div>
-                            <p className="font-semibold text-[#111827]">
-                              {log.action.replace(/_/g, ' ')}
-                            </p>
-                            {(log.previousStatus || log.newStatus) && (
-                              <p className="mt-0.5 text-[#64748B]">
-                                {log.previousStatus ?? '—'} → {log.newStatus ?? '—'}
+                    <>
+                      <div className="space-y-3">
+                        {(historyQuery.data?.items ?? recentHistory).map((log: TableActivityItem) => (
+                          <div
+                            key={log._id}
+                            className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 py-2.5 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-[#111827]">
+                                {log.action.replace(/_/g, ' ')}
                               </p>
-                            )}
+                              {(log.previousStatus || log.newStatus) && (
+                                <p className="mt-0.5 text-[#64748B]">
+                                  {log.previousStatus ?? '—'} → {log.newStatus ?? '—'}
+                                </p>
+                              )}
+                            </div>
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[#64748B]">
+                              <Clock className="h-3 w-3" />
+                              {new Date(log.timestamp).toLocaleString()}
+                            </span>
                           </div>
-                          <span className="inline-flex shrink-0 items-center gap-1 text-[#64748B]">
-                            <Clock className="h-3 w-3" />
-                            {new Date(log.timestamp).toLocaleString()}
+                        ))}
+                      </div>
+
+                      {historyQuery.data && historyQuery.data.meta.totalPages > 1 && (
+                        <div className="flex items-center justify-between border-t border-[#E5E7EB] pt-3 text-xs">
+                          <span className="text-[#64748B]">
+                            Page {historyQuery.data.meta.page} of{' '}
+                            {historyQuery.data.meta.totalPages} ({historyQuery.data.meta.total}{' '}
+                            total)
                           </span>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={historyPage <= 1 || historyQuery.isFetching}
+                              onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                            >
+                              Previous
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={
+                                historyPage >= historyQuery.data.meta.totalPages ||
+                                historyQuery.isFetching
+                              }
+                              onClick={() =>
+                                setHistoryPage((p) =>
+                                  Math.min(historyQuery.data!.meta.totalPages, p + 1)
+                                )
+                              }
+                            >
+                              Next
+                            </Button>
+                          </div>
                         </div>
-                      ))}
-                    </div>
+                      )}
+                    </>
                   )}
                 </CardContent>
               </Card>
