@@ -9,6 +9,7 @@ export const selectedAddonInputSchema = z.object({
 
 export const orderItemInputSchema = z.object({
   menuItemId: objectIdString,
+  variantId: objectIdString.optional(),
   quantity: z
     .number({ message: 'Quantity is required' })
     .int('Quantity must be a whole number')

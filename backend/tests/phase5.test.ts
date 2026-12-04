@@ -655,4 +655,150 @@ describe('Phase 5: Customer QR Ordering, Cart Pricing, Idempotency, Snapshots & 
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
+
+  it('supports menu item variants, validates required/available variants, calculates server-side prices, and exposes snapshots to KDS', async () => {
+    const restA = await setupRestaurantWithTableAndMenu('variants@order.com', 'Variant Bistro');
+
+    const variantItemRes = await request(app)
+      .post('/api/v1/menu/items')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({
+        categoryId: restA.categoryId,
+        subcategory: 'Wood-Fired',
+        name: 'Artisan Pizza',
+        price: 199,
+        dietaryType: 'VEG',
+        preparationTime: 16,
+        variantRequired: true,
+        addonGroupIds: [restA.toppingsGroupId],
+        variants: [
+          {
+            name: 'Small Margherita',
+            size: 'Small',
+            flavour: 'Margherita',
+            portion: 'Regular',
+            price: 199,
+            isAvailable: true,
+            isDefault: true,
+          },
+          {
+            name: 'Large Margherita',
+            size: 'Large',
+            flavour: 'Margherita',
+            portion: 'Full',
+            price: 399,
+            isAvailable: true,
+            isDefault: false,
+          },
+          {
+            name: 'Medium Truffle',
+            size: 'Medium',
+            flavour: 'Truffle',
+            portion: 'Regular',
+            price: 499,
+            isAvailable: false,
+            isDefault: false,
+          },
+        ],
+      });
+
+    expect(variantItemRes.status).toBe(201);
+    const variantItem = variantItemRes.body.data;
+    expect(variantItem.subcategory).toBe('Wood-Fired');
+    expect(variantItem.variantRequired).toBe(true);
+    expect(variantItem.variants).toHaveLength(3);
+
+    const largeVariant = variantItem.variants.find(
+      (v: { name: string }) => v.name === 'Large Margherita'
+    );
+    const unavailableVariant = variantItem.variants.find(
+      (v: { name: string }) => v.name === 'Medium Truffle'
+    );
+
+    // Public menu exposes subcategory & variants
+    const publicMenuRes = await request(app).get(
+      `/api/v1/public/restaurants/${restA.slug}/menu`
+    );
+    expect(publicMenuRes.status).toBe(200);
+    const publicItem = publicMenuRes.body.data.items.find(
+      (i: { id: string }) => i.id === variantItem.id
+    );
+    expect(publicItem.subcategory).toBe('Wood-Fired');
+    expect(publicItem.variantRequired).toBe(true);
+    expect(publicItem.variants).toHaveLength(3);
+
+    // Missing required variant is rejected
+    const missingVariantRes = await request(app)
+      .post(`/api/v1/public/restaurants/${restA.slug}/orders`)
+      .send({
+        qrToken: restA.qrToken,
+        idempotencyKey: 'idem-variant-missing-1',
+        items: [{ menuItemId: variantItem.id, quantity: 1 }],
+      });
+    expect(missingVariantRes.status).toBe(400);
+    expect(missingVariantRes.body.error.code).toBe('REQUIRED_VARIANT_MISSING');
+
+    // Unavailable variant is rejected
+    const unavailVariantRes = await request(app)
+      .post(`/api/v1/public/restaurants/${restA.slug}/orders`)
+      .send({
+        qrToken: restA.qrToken,
+        idempotencyKey: 'idem-variant-unavail-1',
+        items: [
+          {
+            menuItemId: variantItem.id,
+            variantId: unavailableVariant.id,
+            quantity: 1,
+          },
+        ],
+      });
+    expect(unavailVariantRes.status).toBe(409);
+    expect(unavailVariantRes.body.error.code).toBe('VARIANT_UNAVAILABLE');
+
+    // Valid variant + addon + quantity + special instructions computes server-side price & snapshot
+    const orderRes = await request(app)
+      .post(`/api/v1/public/restaurants/${restA.slug}/orders`)
+      .send({
+        qrToken: restA.qrToken,
+        idempotencyKey: 'idem-variant-valid-1',
+        items: [
+          {
+            menuItemId: variantItem.id,
+            variantId: largeVariant.id,
+            quantity: 2,
+            selectedAddons: [
+              { addonGroupId: restA.toppingsGroupId, optionIds: [restA.cheeseOptId] },
+            ],
+            specialInstructions: 'Extra crispy',
+          },
+        ],
+      });
+    expect(orderRes.status).toBe(201);
+    const order = orderRes.body.data;
+    expect(order.totalAmount).toBe(878); // (399 + 40) * 2
+    expect(order.items[0].unitPrice).toBe(439);
+    expect(order.items[0].selectedVariant).toMatchObject({
+      variantId: largeVariant.id,
+      name: 'Large Margherita',
+      size: 'Large',
+      flavour: 'Margherita',
+      portion: 'Full',
+      price: 399,
+    });
+
+    // KDS queue exposes selectedVariant snapshot prominently
+    const kdsRes = await request(app)
+      .get('/api/v1/kitchen/orders')
+      .set('Authorization', `Bearer ${restA.accessToken}`);
+    expect(kdsRes.status).toBe(200);
+    const kdsOrder = kdsRes.body.data.columns.NEW[0];
+    expect(kdsOrder.items[0].selectedVariant).toMatchObject({
+      name: 'Large Margherita',
+      size: 'Large',
+      flavour: 'Margherita',
+      portion: 'Full',
+      price: 399,
+    });
+    expect(kdsOrder.items[0].specialInstructions).toBe('Extra crispy');
+  });
 });

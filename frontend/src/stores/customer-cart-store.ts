@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DietaryType, MenuItemType } from '@/types/phase4';
-import { CartAddonGroupSelection, CustomerCartEntry } from '@/types/phase5';
+import { CartAddonGroupSelection, CustomerCartEntry, SelectedVariantSnapshot } from '@/types/phase5';
 
 export function buildCartContextKey(restaurantSlug: string, qrToken: string): string {
   return `${restaurantSlug.trim().toLowerCase()}::${qrToken.trim()}`;
@@ -12,7 +12,8 @@ export function buildCartContextKey(restaurantSlug: string, qrToken: string): st
 export function buildCartItemIdentityKey(
   menuItemId: string,
   selectedAddons: CartAddonGroupSelection[],
-  specialInstructions?: string
+  specialInstructions?: string,
+  variantId?: string
 ): string {
   const normalizedAddons = [...selectedAddons]
     .map((group) => ({
@@ -23,15 +24,20 @@ export function buildCartItemIdentityKey(
     .sort((a, b) => a.addonGroupId.localeCompare(b.addonGroupId));
 
   const normalizedNotes = (specialInstructions ?? '').trim().toLowerCase();
-  return `${menuItemId}::${JSON.stringify(normalizedAddons)}::${normalizedNotes}`;
+  return `${menuItemId}::${variantId ?? 'base'}::${JSON.stringify(normalizedAddons)}::${normalizedNotes}`;
 }
 
-function computeUnitPrice(basePrice: number, selectedAddons: CartAddonGroupSelection[]): number {
+function computeUnitPrice(
+  basePrice: number,
+  selectedAddons: CartAddonGroupSelection[],
+  selectedVariant?: SelectedVariantSnapshot
+): number {
+  const effectiveBase = selectedVariant ? selectedVariant.price : basePrice;
   const addonsTotal = selectedAddons.reduce(
     (sum, group) => sum + group.options.reduce((gSum, opt) => gSum + opt.optionPrice, 0),
     0
   );
-  return Number((basePrice + addonsTotal).toFixed(2));
+  return Number((effectiveBase + addonsTotal).toFixed(2));
 }
 
 export interface AddCartItemInput {
@@ -41,6 +47,7 @@ export interface AddCartItemInput {
   dietaryType: DietaryType;
   itemType: MenuItemType;
   basePrice: number;
+  selectedVariant?: SelectedVariantSnapshot;
   quantity: number;
   selectedAddons: CartAddonGroupSelection[];
   specialInstructions?: string;
@@ -92,9 +99,14 @@ export const useCustomerCartStore = create<CustomerCartStoreState>()(
           const cartKey = buildCartItemIdentityKey(
             input.menuItemId,
             input.selectedAddons,
-            input.specialInstructions
+            input.specialInstructions,
+            input.selectedVariant?.variantId
           );
-          const unitPrice = computeUnitPrice(input.basePrice, input.selectedAddons);
+          const unitPrice = computeUnitPrice(
+            input.basePrice,
+            input.selectedAddons,
+            input.selectedVariant
+          );
           const existing = current.items.find((entry) => entry.cartKey === cartKey);
 
           const nextItems = existing
@@ -113,6 +125,7 @@ export const useCustomerCartStore = create<CustomerCartStoreState>()(
                   dietaryType: input.dietaryType,
                   itemType: input.itemType,
                   basePrice: input.basePrice,
+                  selectedVariant: input.selectedVariant,
                   quantity: Math.min(50, Math.max(1, input.quantity)),
                   selectedAddons: input.selectedAddons,
                   unitPrice,
@@ -137,9 +150,14 @@ export const useCustomerCartStore = create<CustomerCartStoreState>()(
           const nextCartKey = buildCartItemIdentityKey(
             input.menuItemId,
             input.selectedAddons,
-            input.specialInstructions
+            input.specialInstructions,
+            input.selectedVariant?.variantId
           );
-          const unitPrice = computeUnitPrice(input.basePrice, input.selectedAddons);
+          const unitPrice = computeUnitPrice(
+            input.basePrice,
+            input.selectedAddons,
+            input.selectedVariant
+          );
 
           const withoutPrevious = current.items.filter((e) => e.cartKey !== previousCartKey);
           const matchingTarget = withoutPrevious.find((e) => e.cartKey === nextCartKey);
@@ -160,6 +178,7 @@ export const useCustomerCartStore = create<CustomerCartStoreState>()(
                   dietaryType: input.dietaryType,
                   itemType: input.itemType,
                   basePrice: input.basePrice,
+                  selectedVariant: input.selectedVariant,
                   quantity: Math.min(50, Math.max(1, input.quantity)),
                   selectedAddons: input.selectedAddons,
                   unitPrice,

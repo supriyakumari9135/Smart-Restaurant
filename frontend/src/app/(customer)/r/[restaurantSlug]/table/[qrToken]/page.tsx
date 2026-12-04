@@ -467,8 +467,13 @@ export default function CustomerQrOrderingPage() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     {filteredItems.map((item) => {
                       const soldOut = !item.isAvailable;
+                      const hasVariants = (item.variants?.length ?? 0) > 0;
+                      const availableVariants = (item.variants ?? []).filter((v) => v.isAvailable);
+                      const variantPrices = (availableVariants.length > 0 ? availableVariants : item.variants ?? []).map((v) => v.price);
+                      const displayPrice =
+                        variantPrices.length > 0 ? Math.min(...variantPrices) : item.price;
                       const simpleCartEntry =
-                        item.addonGroups.length === 0
+                        !hasVariants && item.addonGroups.length === 0
                           ? scopedCart.items.find(
                               (e) =>
                                 e.menuItemId === item.id &&
@@ -535,6 +540,7 @@ export default function CustomerQrOrderingPage() {
                                 <div>
                                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#F97316]">
                                     {item.categoryName}
+                                    {item.subcategory ? ` · ${item.subcategory}` : ''}
                                   </p>
                                   <h3 className="text-base font-bold text-[#111827]">
                                     {item.name}
@@ -542,9 +548,9 @@ export default function CustomerQrOrderingPage() {
                                 </div>
                                 <div className="text-right">
                                   <p className="text-base font-extrabold text-[#111827]">
-                                    {formatINR(item.price)}
+                                    {hasVariants ? `From ${formatINR(displayPrice)}` : formatINR(item.price)}
                                   </p>
-                                  {item.compareAtPrice && item.compareAtPrice > item.price && (
+                                  {item.compareAtPrice && item.compareAtPrice > item.price && !hasVariants && (
                                     <p className="text-xs text-[#94A3B8] line-through">
                                       {formatINR(item.compareAtPrice)}
                                     </p>
@@ -557,16 +563,40 @@ export default function CustomerQrOrderingPage() {
                                   {item.shortDescription}
                                 </p>
                               )}
+
+                              {hasVariants && (
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                  {(item.variants ?? []).slice(0, 4).map((variant) => (
+                                    <span
+                                      key={variant.id}
+                                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                                        variant.isAvailable
+                                          ? 'border-[#E5E7EB] bg-[#F8FAFC] text-[#334155]'
+                                          : 'border-[#E5E7EB] bg-[#F8FAFC] text-[#94A3B8] line-through'
+                                      }`}
+                                    >
+                                      {variant.name} · {formatINR(variant.price)}
+                                    </span>
+                                  ))}
+                                  {(item.variants?.length ?? 0) > 4 && (
+                                    <span className="inline-flex items-center rounded-md border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
+                                      +{(item.variants?.length ?? 0) - 4} more
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </CardContent>
                           </div>
 
                           <div className="flex items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#F8FAFC]/60 px-4 py-2.5">
                             <div className="flex items-center gap-1.5">
                               <PreparationTimeBadge minutes={item.preparationTime} />
-                              {item.addonGroups.length > 0 && (
+                              {(hasVariants || item.addonGroups.length > 0) && (
                                 <Badge variant="neutral">
                                   <Sparkles className="h-3 w-3 text-[#F97316]" />
-                                  Customizable
+                                  {hasVariants
+                                    ? `${item.variants?.length} Options`
+                                    : 'Customizable'}
                                 </Badge>
                               )}
                             </div>
@@ -603,7 +633,7 @@ export default function CustomerQrOrderingPage() {
                                 className="rounded-full px-4"
                                 disabled={!ordering.canPlaceOrder}
                                 onClick={() => {
-                                  if (item.addonGroups.length > 0) {
+                                  if (hasVariants || item.addonGroups.length > 0) {
                                     openDishCustomization(item);
                                   } else {
                                     addItem(contextKey, {
@@ -620,10 +650,12 @@ export default function CustomerQrOrderingPage() {
                                 }}
                               >
                                 <Plus className="h-3.5 w-3.5" />
-                                {item.addonGroups.length > 0
+                                {hasVariants || item.addonGroups.length > 0
                                   ? totalQtyInCart > 0
                                     ? `Customize (${totalQtyInCart})`
-                                    : 'Customize'
+                                    : hasVariants
+                                      ? 'Select'
+                                      : 'Customize'
                                   : 'Add'}
                               </Button>
                             )}
@@ -734,7 +766,7 @@ export default function CustomerQrOrderingPage() {
             setEditingCartEntry(null);
           }
         }}
-        onSubmit={({ selectedAddons, quantity, specialInstructions }) => {
+        onSubmit={({ selectedVariant, selectedAddons, quantity, specialInstructions }) => {
           if (!activeDish) return;
           const payload = {
             menuItemId: activeDish.id,
@@ -743,6 +775,7 @@ export default function CustomerQrOrderingPage() {
             dietaryType: activeDish.dietaryType,
             itemType: activeDish.itemType,
             basePrice: activeDish.price,
+            selectedVariant,
             quantity,
             selectedAddons,
             specialInstructions,

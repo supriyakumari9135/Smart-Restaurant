@@ -62,6 +62,7 @@ export default function CustomerCheckoutPage() {
         specialInstructions: scopedCart.orderInstructions.trim() || undefined,
         items: scopedCart.items.map((entry) => ({
           menuItemId: entry.menuItemId,
+          variantId: entry.selectedVariant?.variantId,
           quantity: entry.quantity,
           selectedAddons: entry.selectedAddons.map((group) => ({
             addonGroupId: group.addonGroupId,
@@ -185,12 +186,33 @@ export default function CustomerCheckoutPage() {
                 <div key={entry.cartKey} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <DietaryBadge dietaryType={entry.dietaryType} compact />
                         <span className="text-sm font-bold text-[#111827]">
                           {entry.quantity} × {entry.itemName}
+                          {entry.selectedVariant ? ` — ${entry.selectedVariant.name}` : ''}
                         </span>
                       </div>
+                      {entry.selectedVariant &&
+                        (entry.selectedVariant.size ||
+                          entry.selectedVariant.flavour ||
+                          entry.selectedVariant.portion) && (
+                          <p className="text-xs font-medium text-[#475569]">
+                            {[
+                              entry.selectedVariant.size
+                                ? `Size: ${entry.selectedVariant.size}`
+                                : null,
+                              entry.selectedVariant.flavour
+                                ? `Flavour: ${entry.selectedVariant.flavour}`
+                                : null,
+                              entry.selectedVariant.portion
+                                ? `Portion: ${entry.selectedVariant.portion}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
                       {entry.selectedAddons.length > 0 && (
                         <p className="text-xs text-[#64748B]">
                           {entry.selectedAddons

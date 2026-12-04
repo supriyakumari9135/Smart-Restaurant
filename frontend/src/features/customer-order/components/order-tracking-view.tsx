@@ -278,7 +278,28 @@ export function OrderTrackingView({
                   <div>
                     <p className="text-sm font-bold text-[#111827]">
                       {item.quantity} × {item.itemName}
+                      {item.selectedVariant ? ` — ${item.selectedVariant.name}` : ''}
                     </p>
+                    {item.selectedVariant &&
+                      (item.selectedVariant.size ||
+                        item.selectedVariant.flavour ||
+                        item.selectedVariant.portion) && (
+                        <p className="mt-0.5 text-xs font-medium text-[#475569]">
+                          {[
+                            item.selectedVariant.size
+                              ? `Size: ${item.selectedVariant.size}`
+                              : null,
+                            item.selectedVariant.flavour
+                              ? `Flavour: ${item.selectedVariant.flavour}`
+                              : null,
+                            item.selectedVariant.portion
+                              ? `Portion: ${item.selectedVariant.portion}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
                     {item.selectedAddons.length > 0 && (
                       <p className="mt-0.5 text-xs text-[#64748B]">
                         {item.selectedAddons

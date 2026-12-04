@@ -22,6 +22,7 @@ import {
   CartAddonGroupSelection,
   CustomerCartEntry,
   PublicMenuDetailResponse,
+  SelectedVariantSnapshot,
 } from '@/types/phase5';
 
 interface FoodDetailSheetProps {
@@ -32,6 +33,7 @@ interface FoodDetailSheetProps {
   editingCartEntry?: CustomerCartEntry | null;
   onOpenChange: (open: boolean) => void;
   onSubmit: (payload: {
+    selectedVariant?: SelectedVariantSnapshot;
     selectedAddons: CartAddonGroupSelection[];
     quantity: number;
     specialInstructions?: string;
@@ -72,6 +74,17 @@ function FoodDetailInnerForm({
     }
     return map;
   }, [editingCartEntry, item.addonGroups]);
+
+  const variants = React.useMemo(() => item.variants ?? [], [item.variants]);
+  const [selectedVariantId, setSelectedVariantId] = React.useState<string>(() => {
+    if (editingCartEntry?.selectedVariant?.variantId) {
+      return editingCartEntry.selectedVariant.variantId;
+    }
+    const defaultAvail = variants.find((v) => v.isDefault && v.isAvailable);
+    if (defaultAvail?.id) return defaultAvail.id;
+    const firstAvail = variants.find((v) => v.isAvailable);
+    return !item.variantRequired && firstAvail?.id ? firstAvail.id : '';
+  });
 
   const [selectedByGroup, setSelectedByGroup] =
     React.useState<Record<string, string[]>>(initialSelections);
@@ -130,10 +143,25 @@ function FoodDetailInnerForm({
     [selectedGroupsList]
   );
 
-  const unitPrice = item.price + addonsPerUnit;
+  const selectedVariantObj = React.useMemo(
+    () => variants.find((v) => v.id === selectedVariantId),
+    [selectedVariantId, variants]
+  );
+
+  const effectiveBasePrice = selectedVariantObj ? selectedVariantObj.price : item.price;
+  const unitPrice = effectiveBasePrice + addonsPerUnit;
   const lineTotal = unitPrice * quantity;
 
   const handleConfirm = () => {
+    if (variants.length > 0 && item.variantRequired && !selectedVariantObj) {
+      setValidationError('Please select a variant before adding this item to your cart.');
+      return;
+    }
+    if (selectedVariantObj && !selectedVariantObj.isAvailable) {
+      setValidationError(`"${selectedVariantObj.name}" is currently unavailable.`);
+      return;
+    }
+
     for (const group of item.addonGroups) {
       const chosen = selectedByGroup[group.id] ?? [];
       const minRequired = group.isRequired ? Math.max(1, group.minSelections) : group.minSelections;
@@ -152,6 +180,16 @@ function FoodDetailInnerForm({
     }
 
     onSubmit({
+      selectedVariant: selectedVariantObj?.id
+        ? {
+            variantId: selectedVariantObj.id,
+            name: selectedVariantObj.name,
+            size: selectedVariantObj.size,
+            flavour: selectedVariantObj.flavour,
+            portion: selectedVariantObj.portion,
+            price: selectedVariantObj.price,
+          }
+        : undefined,
       selectedAddons: selectedGroupsList,
       quantity,
       specialInstructions: specialInstructions.trim() || undefined,
@@ -198,6 +236,77 @@ function FoodDetailInnerForm({
           {currency} {item.price.toFixed(2)}
         </p>
       </div>
+
+      {variants.length > 0 && (
+        <div className="space-y-2.5 border-t border-[#E5E7EB] pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold text-[#111827]">Select Size / Variant / Portion</p>
+              <p className="text-xs text-[#64748B]">
+                Choose your preferred option to see exact pricing
+              </p>
+            </div>
+            <Badge variant={item.variantRequired ? 'orange' : 'neutral'}>
+              {item.variantRequired ? 'Required' : 'Optional'}
+            </Badge>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            {variants.map((variant) => {
+              const isSelected = Boolean(variant.id && selectedVariantId === variant.id);
+              const metaParts = [variant.size, variant.flavour, variant.portion].filter(Boolean);
+              return (
+                <button
+                  key={variant.id ?? variant.name}
+                  type="button"
+                  disabled={!variant.isAvailable}
+                  onClick={() => {
+                    if (variant.id) {
+                      setValidationError(null);
+                      setSelectedVariantId(variant.id);
+                    }
+                  }}
+                  className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
+                    !variant.isAvailable
+                      ? 'cursor-not-allowed border-[#E5E7EB] bg-slate-100 opacity-55'
+                      : isSelected
+                        ? 'border-[#EA580C] bg-orange-50/70 ring-1 ring-[#EA580C]'
+                        : 'border-[#E5E7EB] bg-white hover:border-orange-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-[#111827]">
+                          {variant.name}
+                        </span>
+                        {variant.isDefault && (
+                          <Badge variant="green" className="px-1.5 py-0 text-[10px]">
+                            Recommended
+                          </Badge>
+                        )}
+                      </div>
+                      {metaParts.length > 0 && (
+                        <p className="mt-0.5 text-[11px] font-medium text-[#64748B]">
+                          {metaParts.join(' · ')}
+                        </p>
+                      )}
+                      {variant.description && (
+                        <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                          {variant.description}
+                        </p>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-xs font-extrabold text-[#111827]">
+                      {variant.isAvailable ? `₹${variant.price.toFixed(0)}` : 'Unavailable'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {item.addonGroups.length > 0 && (
         <div className="space-y-3 border-t border-[#E5E7EB] pt-3">

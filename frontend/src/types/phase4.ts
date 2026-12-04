@@ -65,10 +65,23 @@ export interface AddonGroupItem {
   updatedAt: string;
 }
 
+export interface MenuItemVariant {
+  id?: string;
+  name: string;
+  size?: string;
+  flavour?: string;
+  portion?: string;
+  description?: string;
+  price: number;
+  isAvailable: boolean;
+  isDefault: boolean;
+}
+
 export interface MenuItemSummary {
   id: string;
   restaurantId: string;
   categoryId: string;
+  subcategory?: string;
   category: {
     id: string;
     name: string;
@@ -94,6 +107,8 @@ export interface MenuItemSummary {
   isPublished: boolean;
   displayOrder: number;
   tags: string[];
+  variants?: MenuItemVariant[];
+  variantRequired?: boolean;
   addonGroupIds: string[];
   addonGroups: {
     id: string;
@@ -202,6 +217,9 @@ export interface MenuPreviewPayload {
     tags: string[];
     averageRating?: number;
     ratingCount?: number;
+    subcategory?: string;
+    variantRequired?: boolean;
+    variants?: MenuItemVariant[];
     addonGroups: {
       id: string;
       name: string;

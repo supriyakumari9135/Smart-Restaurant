@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Plus,
   Sparkles,
   Trash2,
   Utensils,
@@ -38,6 +39,7 @@ import {
   MenuItemImage,
   MenuItemSummary,
   MenuItemType,
+  MenuItemVariant,
 } from '@/types/phase4';
 
 export function MenuItemCard({
@@ -98,6 +100,7 @@ export function MenuItemCard({
               <p className="text-xs text-[#64748B]">
                 {item.category?.name ?? 'Uncategorized'} · {currency} {item.price.toFixed(2)} ·{' '}
                 {item.preparationTime} min · {item.addonGroups.length} addon group(s)
+                {(item.variants?.length ?? 0) > 0 && ` · ${item.variants!.length} variant(s)`}
               </p>
             </div>
           </div>
@@ -283,6 +286,7 @@ export function MenuItemCard({
 
 const foodItemFormSchema = z.object({
   categoryId: z.string().min(1, 'Category is required'),
+  subcategory: z.string().trim().max(80).optional(),
   name: z.string().trim().min(2, 'Food name is required').max(120),
   shortDescription: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional(),
@@ -321,7 +325,42 @@ export function FoodItemForm({
   const [selectedAddonIds, setSelectedAddonIds] = React.useState<string[]>(
     initialItem?.addonGroupIds ?? []
   );
+  const [variants, setVariants] = React.useState<MenuItemVariant[]>(initialItem?.variants ?? []);
+  const [variantRequired, setVariantRequired] = React.useState<boolean>(
+    initialItem?.variantRequired ?? false
+  );
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+
+  const addVariantRow = () => {
+    setVariants((prev) => [
+      ...prev,
+      {
+        name: '',
+        size: '',
+        flavour: '',
+        portion: '',
+        description: '',
+        price: 0,
+        isAvailable: true,
+        isDefault: prev.length === 0,
+      },
+    ]);
+  };
+
+  const updateVariantRow = (index: number, patch: Partial<MenuItemVariant>) => {
+    setVariants((prev) =>
+      prev.map((row, idx) => {
+        if (patch.isDefault) {
+          return idx === index ? { ...row, ...patch, isDefault: true } : { ...row, isDefault: false };
+        }
+        return idx === index ? { ...row, ...patch } : row;
+      })
+    );
+  };
+
+  const removeVariantRow = (index: number) => {
+    setVariants((prev) => prev.filter((_, idx) => idx !== index));
+  };
 
   const {
     register,
@@ -332,6 +371,7 @@ export function FoodItemForm({
     resolver: zodResolver(foodItemFormSchema),
     defaultValues: {
       categoryId: initialItem?.categoryId ?? categories[0]?.id ?? '',
+      subcategory: initialItem?.subcategory ?? '',
       name: initialItem?.name ?? '',
       shortDescription: initialItem?.shortDescription ?? '',
       description: initialItem?.description ?? '',
@@ -374,6 +414,7 @@ export function FoodItemForm({
 
     const payload = {
       categoryId: values.categoryId,
+      subcategory: values.subcategory?.trim() || undefined,
       name: values.name.trim(),
       shortDescription: values.shortDescription?.trim() || undefined,
       description: values.description?.trim() || undefined,
@@ -398,6 +439,20 @@ export function FoodItemForm({
       isAvailable: values.availabilityStatus === 'AVAILABLE',
       availabilityStatus: values.availabilityStatus,
       tags: parsedTags,
+      variants: variants
+        .filter((v) => v.name.trim().length > 0)
+        .map((v) => ({
+          id: v.id,
+          name: v.name.trim(),
+          size: v.size?.trim() || undefined,
+          flavour: v.flavour?.trim() || undefined,
+          portion: v.portion?.trim() || undefined,
+          description: v.description?.trim() || undefined,
+          price: Number(v.price) || 0,
+          isAvailable: Boolean(v.isAvailable),
+          isDefault: Boolean(v.isDefault),
+        })),
+      variantRequired,
       addonGroupIds: selectedAddonIds,
     };
 
@@ -446,6 +501,11 @@ export function FoodItemForm({
               <p className="text-xs text-[#EF4444]">{errors.categoryId.message}</p>
             )}
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-[#111827]">Subcategory (Optional)</label>
+          <Input placeholder="e.g. Wood-Fired, Classic, Ice Cream" {...register('subcategory')} />
         </div>
 
         <div className="space-y-1">
@@ -670,6 +730,157 @@ export function FoodItemForm({
               </p>
               <AddonSelectorPreview groups={attachedGroups} currency={currency} />
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* SECTION F2: Dynamic Variants & Portions (Sizes, Flavours, Portions) */}
+      <div className="space-y-3 rounded-xl border border-orange-200 bg-orange-50/40 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#EA580C]">
+              Variants &amp; Portions (Sizes, Flavours, Portions)
+            </h4>
+            <p className="text-[11px] text-[#64748B]">
+              Add multiple sizes (Small, Medium, Large), flavours (Chocolate, Vanilla), or portions
+              (Half, Full) with individual INR prices and availability.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="orange" onClick={addVariantRow}>
+            <Plus className="h-3.5 w-3.5" />
+            Add Variant
+          </Button>
+        </div>
+
+        {variants.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]">
+            <input
+              type="checkbox"
+              checked={variantRequired}
+              onChange={(e) => setVariantRequired(e.target.checked)}
+              className="h-4 w-4 accent-[#EA580C]"
+            />
+            Require customer to select a variant before adding to cart
+          </label>
+        )}
+
+        {variants.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-orange-200 bg-white/80 px-4 py-3 text-xs text-[#64748B]">
+            No variants added yet. Click &ldquo;+ Add Variant&rdquo; to offer sizes, flavours, or
+            portions under this single menu item.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {variants.map((variant, idx) => (
+              <div
+                key={variant.id ?? `variant-row-${idx}`}
+                className="space-y-2 rounded-xl border border-[#E5E7EB] bg-white p-3"
+              >
+                <div className="grid gap-2 sm:grid-cols-5">
+                  <div className="sm:col-span-2">
+                    <label className="text-[11px] font-semibold text-[#111827]">
+                      Variant Name *
+                    </label>
+                    <Input
+                      value={variant.name}
+                      onChange={(e) => updateVariantRow(idx, { name: e.target.value })}
+                      placeholder="e.g. Large / Half / Chocolate"
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#111827]">Size</label>
+                    <Input
+                      value={variant.size ?? ''}
+                      onChange={(e) => updateVariantRow(idx, { size: e.target.value })}
+                      placeholder="Small / Large"
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#111827]">Flavour</label>
+                    <Input
+                      value={variant.flavour ?? ''}
+                      onChange={(e) => updateVariantRow(idx, { flavour: e.target.value })}
+                      placeholder="Margherita / Choco"
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#111827]">
+                      Portion
+                    </label>
+                    <Input
+                      value={variant.portion ?? ''}
+                      onChange={(e) => updateVariantRow(idx, { portion: e.target.value })}
+                      placeholder="Half / Full"
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-12 sm:items-end">
+                  <div className="sm:col-span-3">
+                    <label className="text-[11px] font-semibold text-[#111827]">
+                      Price (₹) *
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={variant.price}
+                      onChange={(e) =>
+                        updateVariantRow(idx, { price: Number(e.target.value) || 0 })
+                      }
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-5">
+                    <label className="text-[11px] font-semibold text-[#111827]">
+                      Optional Description
+                    </label>
+                    <Input
+                      value={variant.description ?? ''}
+                      onChange={(e) => updateVariantRow(idx, { description: e.target.value })}
+                      placeholder="Serves 2 / 12-inch crust"
+                      className="mt-0.5 h-8 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-4">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#111827]">
+                      <input
+                        type="checkbox"
+                        checked={variant.isAvailable}
+                        onChange={(e) =>
+                          updateVariantRow(idx, { isAvailable: e.target.checked })
+                        }
+                        className="h-3.5 w-3.5 accent-[#10B981]"
+                      />
+                      Available
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#111827]">
+                      <input
+                        type="checkbox"
+                        checked={variant.isDefault}
+                        onChange={(e) =>
+                          updateVariantRow(idx, { isDefault: e.target.checked })
+                        }
+                        className="h-3.5 w-3.5 accent-[#2563EB]"
+                      />
+                      Default
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => removeVariantRow(idx)}
+                      aria-label="Delete variant"
+                      className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-[#EF4444]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

@@ -50,8 +50,21 @@ export const reorderCategoriesSchema = z.object({
   orderedIds: z.array(objectIdString).min(1, 'At least one category ID is required').max(200),
 });
 
+export const menuItemVariantSchema = z.object({
+  id: objectIdString.optional(),
+  name: z.string().trim().min(1, 'Variant name is required').max(80),
+  size: z.string().trim().max(40).optional(),
+  flavour: z.string().trim().max(40).optional(),
+  portion: z.string().trim().max(40).optional(),
+  description: z.string().trim().max(200).optional(),
+  price: z.coerce.number().min(0, 'Variant price must be non-negative').max(1000000),
+  isAvailable: z.boolean().default(true),
+  isDefault: z.boolean().default(false),
+});
+
 const menuItemBaseSchema = z.object({
   categoryId: objectIdString,
+  subcategory: z.string().trim().max(80).optional(),
   name: z.string().trim().min(2, 'Food name must be at least 2 characters').max(120),
   slug: z
     .string()
@@ -80,6 +93,8 @@ const menuItemBaseSchema = z.object({
   isPublished: z.boolean().default(true),
   displayOrder: z.number().int().min(0).max(10000).default(0),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  variants: z.array(menuItemVariantSchema).max(30).optional(),
+  variantRequired: z.boolean().optional(),
   addonGroupIds: z.array(objectIdString).max(20).optional(),
 });
 

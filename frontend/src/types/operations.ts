@@ -34,6 +34,14 @@ export interface StaffOrderItemSnapshot {
   itemImage?: string | null;
   itemType: string;
   basePrice: number;
+  selectedVariant?: {
+    variantId: string;
+    name: string;
+    size?: string;
+    flavour?: string;
+    portion?: string;
+    price: number;
+  };
   quantity: number;
   selectedAddons: {
     groupName: string;

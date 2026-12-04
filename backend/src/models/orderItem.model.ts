@@ -10,6 +10,16 @@ export interface ISelectedAddonSnapshot {
   optionPriceMinor: number;
 }
 
+export interface ISelectedVariantSnapshot {
+  variantId: mongoose.Types.ObjectId;
+  name: string;
+  size?: string;
+  flavour?: string;
+  portion?: string;
+  price: number;
+  priceMinor: number;
+}
+
 export interface IOrderItemSnapshot {
   menuItemId: mongoose.Types.ObjectId;
   itemName: string;
@@ -17,6 +27,7 @@ export interface IOrderItemSnapshot {
   itemType: MenuItemType;
   basePrice: number;
   basePriceMinor: number;
+  selectedVariant?: ISelectedVariantSnapshot;
   quantity: number;
   selectedAddons: ISelectedAddonSnapshot[];
   unitPrice: number;
@@ -64,6 +75,47 @@ export const selectedAddonSnapshotSchema = new Schema<ISelectedAddonSnapshot>(
   { _id: false }
 );
 
+export const selectedVariantSnapshotSchema = new Schema<ISelectedVariantSnapshot>(
+  {
+    variantId: {
+      type: Schema.Types.ObjectId,
+      required: true,
+    },
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 80,
+    },
+    size: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+    },
+    flavour: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+    },
+    portion: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+    },
+    price: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    priceMinor: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+  },
+  { _id: false }
+);
+
 export const orderItemSnapshotSchema = new Schema<IOrderItemSnapshot>(
   {
     menuItemId: {
@@ -97,6 +149,9 @@ export const orderItemSnapshotSchema = new Schema<IOrderItemSnapshot>(
       type: Number,
       required: true,
       min: 0,
+    },
+    selectedVariant: {
+      type: selectedVariantSnapshotSchema,
     },
     quantity: {
       type: Number,

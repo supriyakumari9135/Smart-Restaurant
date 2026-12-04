@@ -22,6 +22,18 @@ export interface IMenuItemImage {
   displayOrder: number;
 }
 
+export interface IMenuItemVariant {
+  _id: mongoose.Types.ObjectId;
+  name: string;
+  size?: string;
+  flavour?: string;
+  portion?: string;
+  description?: string;
+  price: number;
+  isAvailable: boolean;
+  isDefault: boolean;
+}
+
 export interface IMenuItemAvailabilitySettings {
   status: ItemAvailabilityStatus;
   reason?: string;
@@ -36,6 +48,7 @@ export interface IMenuItem extends Document {
   _id: mongoose.Types.ObjectId;
   restaurantId: mongoose.Types.ObjectId;
   categoryId: mongoose.Types.ObjectId;
+  subcategory?: string;
   name: string;
   slug: string;
   shortDescription?: string;
@@ -58,6 +71,8 @@ export interface IMenuItem extends Document {
   tags: string[];
   averageRating: number;
   ratingCount: number;
+  variants: IMenuItemVariant[];
+  variantRequired: boolean;
   addonGroupIds: mongoose.Types.ObjectId[];
   availabilitySettings: IMenuItemAvailabilitySettings;
   createdBy: mongoose.Types.ObjectId;
@@ -79,6 +94,52 @@ const menuItemImageSchema = new Schema<IMenuItemImage>(
     displayOrder: { type: Number, default: 0, min: 0 },
   },
   { _id: false }
+);
+
+const menuItemVariantSchema = new Schema<IMenuItemVariant>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 80,
+    },
+    size: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+    },
+    flavour: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+    },
+    portion: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+    },
+    description: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+    },
+    price: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 1000000,
+    },
+    isAvailable: {
+      type: Boolean,
+      default: true,
+    },
+    isDefault: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  { _id: true }
 );
 
 const menuItemAvailabilitySchema = new Schema<IMenuItemAvailabilitySettings>(
@@ -109,6 +170,11 @@ const menuItemSchema = new Schema<IMenuItem>(
       type: Schema.Types.ObjectId,
       ref: 'MenuCategory',
       required: true,
+    },
+    subcategory: {
+      type: String,
+      trim: true,
+      maxlength: 80,
     },
     name: {
       type: String,
@@ -221,6 +287,14 @@ const menuItemSchema = new Schema<IMenuItem>(
       type: Number,
       default: 0,
       min: 0,
+    },
+    variants: {
+      type: [menuItemVariantSchema],
+      default: [],
+    },
+    variantRequired: {
+      type: Boolean,
+      default: false,
     },
     addonGroupIds: [
       {

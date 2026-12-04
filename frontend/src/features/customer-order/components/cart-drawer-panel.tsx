@@ -91,8 +91,25 @@ export function CartDrawerPanel({
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5">
                         <DietaryBadge dietaryType={entry.dietaryType} compact />
-                        <span className="text-sm font-bold text-[#111827]">{entry.itemName}</span>
+                        <span className="text-sm font-bold text-[#111827]">
+                          {entry.itemName}
+                          {entry.selectedVariant ? ` – ${entry.selectedVariant.name}` : ''}
+                        </span>
                       </div>
+
+                      {entry.selectedVariant && (
+                        <p className="pl-1 text-[11px] font-medium text-[#EA580C]">
+                          {[
+                            entry.selectedVariant.size && `Size: ${entry.selectedVariant.size}`,
+                            entry.selectedVariant.flavour &&
+                              `Flavour: ${entry.selectedVariant.flavour}`,
+                            entry.selectedVariant.portion &&
+                              `Portion: ${entry.selectedVariant.portion}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || `Variant: ${entry.selectedVariant.name}`}
+                        </p>
+                      )}
 
                       {entry.selectedAddons.length > 0 && (
                         <div className="space-y-0.5 pl-1 text-[11px] text-[#64748B]">

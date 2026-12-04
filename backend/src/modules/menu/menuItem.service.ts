@@ -22,6 +22,54 @@ import { assertValidObjectId, sanitizeSearchRegex } from '../../utils/sanitize';
 import { toMenuSlug } from './menu.helpers';
 import { CreateMenuItemInput, UpdateMenuItemInput } from './menu.validation';
 
+function serializeVariants(
+  variants?: {
+    _id: mongoose.Types.ObjectId;
+    name: string;
+    size?: string;
+    flavour?: string;
+    portion?: string;
+    description?: string;
+    price: number;
+    isAvailable: boolean;
+    isDefault: boolean;
+  }[]
+) {
+  return (variants ?? []).map((v) => ({
+    id: v._id.toString(),
+    name: v.name,
+    size: v.size,
+    flavour: v.flavour,
+    portion: v.portion,
+    description: v.description,
+    price: v.price,
+    isAvailable: v.isAvailable,
+    isDefault: v.isDefault,
+  }));
+}
+
+function normalizeVariantsInput(
+  variants?: CreateMenuItemInput['variants']
+) {
+  if (!variants || variants.length === 0) return [];
+  let hasDefault = false;
+  return variants.map((v) => {
+    const isDefault = Boolean(v.isDefault) && !hasDefault;
+    if (isDefault) hasDefault = true;
+    return {
+      _id: v.id ? new mongoose.Types.ObjectId(v.id) : new mongoose.Types.ObjectId(),
+      name: v.name.trim(),
+      size: v.size?.trim() || undefined,
+      flavour: v.flavour?.trim() || undefined,
+      portion: v.portion?.trim() || undefined,
+      description: v.description?.trim() || undefined,
+      price: Number(v.price),
+      isAvailable: v.isAvailable ?? true,
+      isDefault,
+    };
+  });
+}
+
 async function resolveRestaurantSlug(restaurantId: string): Promise<string | undefined> {
   const rest = await Restaurant.findById(restaurantId).select('slug').lean();
   return rest?.slug;
@@ -254,6 +302,9 @@ export const menuItemService = {
           isPublished: item.isPublished,
           displayOrder: item.displayOrder,
           tags: item.tags ?? [],
+          subcategory: item.subcategory,
+          variants: serializeVariants(item.variants),
+          variantRequired: Boolean(item.variantRequired),
           addonGroupIds: (item.addonGroupIds ?? []).map((id) => id.toString()),
           addonGroups: (item.addonGroupIds ?? [])
             .map((id) => addonGroupMap.get(id.toString()))
@@ -354,6 +405,9 @@ export const menuItemService = {
       isPublished: item.isPublished,
       displayOrder: item.displayOrder,
       tags: item.tags ?? [],
+      subcategory: item.subcategory,
+      variants: serializeVariants(item.variants),
+      variantRequired: Boolean(item.variantRequired),
       addonGroupIds: (item.addonGroupIds ?? []).map((id) => id.toString()),
       addonGroups: addonGroups.map((g) => ({
         id: g._id.toString(),
@@ -430,6 +484,7 @@ export const menuItemService = {
     const created = await MenuItem.create({
       restaurantId: restObjectId,
       categoryId: category._id,
+      subcategory: params.input.subcategory?.trim() || undefined,
       name: params.input.name,
       slug: finalSlug,
       shortDescription: params.input.shortDescription,
@@ -449,6 +504,8 @@ export const menuItemService = {
       isPublished: params.input.isPublished,
       displayOrder: params.input.displayOrder,
       tags: params.input.tags ?? [],
+      variants: normalizeVariantsInput(params.input.variants),
+      variantRequired: Boolean(params.input.variantRequired),
       addonGroupIds: addonObjectIds,
       availabilitySettings: {
         status: availabilityStatus,
@@ -555,6 +612,15 @@ export const menuItemService = {
     if (params.input.isPublished !== undefined) item.isPublished = params.input.isPublished;
     if (params.input.displayOrder !== undefined) item.displayOrder = params.input.displayOrder;
     if (params.input.tags !== undefined) item.tags = params.input.tags;
+    if (params.input.subcategory !== undefined) {
+      item.subcategory = params.input.subcategory.trim() || undefined;
+    }
+    if (params.input.variants !== undefined) {
+      item.variants = normalizeVariantsInput(params.input.variants);
+    }
+    if (params.input.variantRequired !== undefined) {
+      item.variantRequired = params.input.variantRequired;
+    }
 
     if (params.input.images !== undefined || params.input.primaryImage !== undefined) {
       const { images, primaryImage } = normalizeImages(
@@ -698,6 +764,18 @@ export const menuItemService = {
       isPublished: false,
       displayOrder: source.displayOrder + 1,
       tags: source.tags ?? [],
+      variants: (source.variants ?? []).map((v) => ({
+        _id: new mongoose.Types.ObjectId(),
+        name: v.name,
+        size: v.size,
+        flavour: v.flavour,
+        portion: v.portion,
+        description: v.description,
+        price: v.price,
+        isAvailable: v.isAvailable,
+        isDefault: v.isDefault,
+      })),
+      variantRequired: Boolean(source.variantRequired),
       addonGroupIds: source.addonGroupIds ?? [],
       availabilitySettings: {
         status: source.availabilitySettings?.status ?? 'AVAILABLE',

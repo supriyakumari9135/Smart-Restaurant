@@ -15,6 +15,7 @@ export interface CreatePublicOrderPayload {
   specialInstructions?: string;
   items: {
     menuItemId: string;
+    variantId?: string;
     quantity: number;
     selectedAddons: {
       addonGroupId: string;

@@ -10,6 +10,7 @@ import {
   MenuItemImage,
   MenuItemSummary,
   MenuItemType,
+  MenuItemVariant,
   MenuPreviewPayload,
   MenuStats,
   RestaurantAvailabilityStatus,
@@ -31,6 +32,7 @@ export type UpdateCategoryPayload = Partial<CreateCategoryPayload>;
 
 export interface CreateMenuItemPayload {
   categoryId: string;
+  subcategory?: string;
   name: string;
   slug?: string;
   shortDescription?: string;
@@ -52,6 +54,8 @@ export interface CreateMenuItemPayload {
   isPublished?: boolean;
   displayOrder?: number;
   tags?: string[];
+  variants?: MenuItemVariant[];
+  variantRequired?: boolean;
   addonGroupIds?: string[];
 }
 

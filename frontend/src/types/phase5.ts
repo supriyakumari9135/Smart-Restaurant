@@ -1,4 +1,10 @@
-import { AddonSelectionType, DietaryType, ItemAvailabilityStatus, MenuItemType } from './phase4';
+import {
+  AddonSelectionType,
+  DietaryType,
+  ItemAvailabilityStatus,
+  MenuItemType,
+  MenuItemVariant,
+} from './phase4';
 
 export type TableSessionCheckStatus = 'ACTIVE' | 'EXPIRED' | 'MISSING';
 export type PublicOrderStatus = 'RECEIVED' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED';
@@ -64,6 +70,15 @@ export interface CartAddonGroupSelection {
   }[];
 }
 
+export interface SelectedVariantSnapshot {
+  variantId: string;
+  name: string;
+  size?: string;
+  flavour?: string;
+  portion?: string;
+  price: number;
+}
+
 export interface CustomerCartEntry {
   cartKey: string;
   menuItemId: string;
@@ -72,6 +87,7 @@ export interface CustomerCartEntry {
   dietaryType: DietaryType;
   itemType: MenuItemType;
   basePrice: number;
+  selectedVariant?: SelectedVariantSnapshot;
   quantity: number;
   selectedAddons: CartAddonGroupSelection[];
   unitPrice: number;
@@ -84,6 +100,7 @@ export interface CustomerOrderLineSnapshot {
   itemImage: string | null;
   itemType: MenuItemType;
   basePrice: number;
+  selectedVariant?: SelectedVariantSnapshot;
   quantity: number;
   selectedAddons: {
     groupName: string;
@@ -154,6 +171,11 @@ export interface PublicMenuDetailResponse {
   isAvailable: boolean;
   availabilityStatus: ItemAvailabilityStatus;
   tags: string[];
+  averageRating?: number;
+  ratingCount?: number;
+  subcategory?: string;
+  variantRequired?: boolean;
+  variants?: MenuItemVariant[];
   addonGroups: {
     id: string;
     name: string;

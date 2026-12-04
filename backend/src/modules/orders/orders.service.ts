@@ -108,6 +108,16 @@ export function serializeCustomerOrder(
       itemImage: item.itemImage ?? null,
       itemType: item.itemType,
       basePrice: item.basePrice,
+      selectedVariant: item.selectedVariant
+        ? {
+            variantId: item.selectedVariant.variantId.toString(),
+            name: item.selectedVariant.name,
+            size: item.selectedVariant.size,
+            flavour: item.selectedVariant.flavour,
+            portion: item.selectedVariant.portion,
+            price: item.selectedVariant.price,
+          }
+        : undefined,
       quantity: item.quantity,
       selectedAddons: item.selectedAddons.map((addon) => ({
         groupName: addon.groupName,
@@ -174,6 +184,16 @@ export function serializeStaffOrder(order: IOrder) {
       itemImage: item.itemImage ?? null,
       itemType: item.itemType,
       basePrice: item.basePrice,
+      selectedVariant: item.selectedVariant
+        ? {
+            variantId: item.selectedVariant.variantId.toString(),
+            name: item.selectedVariant.name,
+            size: item.selectedVariant.size,
+            flavour: item.selectedVariant.flavour,
+            portion: item.selectedVariant.portion,
+            price: item.selectedVariant.price,
+          }
+        : undefined,
       quantity: item.quantity,
       selectedAddons: item.selectedAddons.map((addon) => ({
         groupName: addon.groupName,

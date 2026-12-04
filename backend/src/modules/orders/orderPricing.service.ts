@@ -7,6 +7,7 @@ import { MenuItem } from '../../models/menuItem.model';
 import {
   IOrderItemSnapshot,
   ISelectedAddonSnapshot,
+  ISelectedVariantSnapshot,
 } from '../../models/orderItem.model';
 import { IRestaurantSettings } from '../../models/restaurantSettings.model';
 import { AppError } from '../../utils/AppError';
@@ -254,7 +255,44 @@ export const orderPricingService = {
         }
       }
 
-      const basePriceMinor = toMinorUnits(dbItem.price);
+      const dbVariants = dbItem.variants ?? [];
+      let selectedVariantSnapshot: ISelectedVariantSnapshot | undefined;
+      let basePriceMinor = toMinorUnits(dbItem.price);
+
+      if (reqItem.variantId) {
+        const matchedVariant = dbVariants.find((v) => v._id.toString() === reqItem.variantId);
+        if (!matchedVariant) {
+          throw new AppError(
+            `Selected variant does not belong to "${dbItem.name}"`,
+            HTTP_STATUS.BAD_REQUEST,
+            'INVALID_VARIANT_SELECTION'
+          );
+        }
+        if (!matchedVariant.isAvailable) {
+          throw new AppError(
+            `"${dbItem.name} (${matchedVariant.name})" is currently unavailable`,
+            HTTP_STATUS.CONFLICT,
+            'VARIANT_UNAVAILABLE'
+          );
+        }
+        basePriceMinor = toMinorUnits(matchedVariant.price);
+        selectedVariantSnapshot = {
+          variantId: matchedVariant._id,
+          name: matchedVariant.name,
+          size: matchedVariant.size,
+          flavour: matchedVariant.flavour,
+          portion: matchedVariant.portion,
+          price: fromMinorUnits(basePriceMinor),
+          priceMinor: basePriceMinor,
+        };
+      } else if (dbItem.variantRequired && dbVariants.length > 0) {
+        throw new AppError(
+          `Please select a variant for "${dbItem.name}"`,
+          HTTP_STATUS.BAD_REQUEST,
+          'REQUIRED_VARIANT_MISSING'
+        );
+      }
+
       const unitPriceMinor = basePriceMinor + addonsUnitMinor;
       const lineTotalMinor = unitPriceMinor * reqItem.quantity;
 
@@ -267,6 +305,7 @@ export const orderPricingService = {
         itemType: dbItem.itemType,
         basePrice: fromMinorUnits(basePriceMinor),
         basePriceMinor,
+        selectedVariant: selectedVariantSnapshot,
         quantity: reqItem.quantity,
         selectedAddons: selectedAddonsSnapshot,
         unitPrice: fromMinorUnits(unitPriceMinor),

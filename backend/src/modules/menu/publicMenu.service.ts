@@ -190,6 +190,19 @@ export const publicMenuService = {
           tags: item.tags ?? [],
           averageRating: item.averageRating ?? 0,
           ratingCount: item.ratingCount ?? 0,
+          subcategory: item.subcategory,
+          variantRequired: Boolean(item.variantRequired),
+          variants: (item.variants ?? []).map((v) => ({
+            id: v._id.toString(),
+            name: v.name,
+            size: v.size,
+            flavour: v.flavour,
+            portion: v.portion,
+            description: v.description,
+            price: v.price,
+            isAvailable: v.isAvailable,
+            isDefault: v.isDefault,
+          })),
           addonGroups: (item.addonGroupIds ?? [])
             .map((gid) => groupMap.get(gid.toString()))
             .filter(Boolean)
@@ -372,6 +385,19 @@ export const publicMenuService = {
       tags: item.tags ?? [],
       averageRating: item.averageRating ?? 0,
       ratingCount: item.ratingCount ?? 0,
+      subcategory: item.subcategory,
+      variantRequired: Boolean(item.variantRequired),
+      variants: (item.variants ?? []).map((v) => ({
+        id: v._id.toString(),
+        name: v.name,
+        size: v.size,
+        flavour: v.flavour,
+        portion: v.portion,
+        description: v.description,
+        price: v.price,
+        isAvailable: v.isAvailable,
+        isDefault: v.isDefault,
+      })),
       addonGroups: addonGroups.map((g) => ({
         id: g._id.toString(),
         name: g.name,
