@@ -48,7 +48,7 @@ import {
   DEFAULT_EMPTY_CART,
   useCustomerCartStore,
 } from '@/stores/customer-cart-store';
-import { DietaryType, MenuPreviewPayload } from '@/types/phase4';
+import { MenuPreviewPayload } from '@/types/phase4';
 import { CustomerCartEntry, PublicMenuDetailResponse } from '@/types/phase5';
 
 type PublicMenuItem = MenuPreviewPayload['items'][number];
@@ -62,7 +62,6 @@ export default function CustomerQrOrderingPage() {
 
   const [selectedCategoryId, setSelectedCategoryId] = React.useState('');
   const [search, setSearch] = React.useState('');
-  const [dietaryFilter, setDietaryFilter] = React.useState<'' | DietaryType>('');
   const [activeDish, setActiveDish] = React.useState<PublicMenuDetailResponse | null>(null);
   const [editingCartEntry, setEditingCartEntry] = React.useState<CustomerCartEntry | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = React.useState(false);
@@ -98,7 +97,6 @@ export default function CustomerQrOrderingPage() {
   const filteredItems = React.useMemo(() => {
     return menuItems.filter((item) => {
       if (selectedCategoryId && item.categoryId !== selectedCategoryId) return false;
-      if (dietaryFilter && item.dietaryType !== dietaryFilter) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const hay = `${item.name} ${item.shortDescription ?? ''} ${item.description ?? ''} ${item.categoryName}`.toLowerCase();
@@ -106,7 +104,7 @@ export default function CustomerQrOrderingPage() {
       }
       return true;
     });
-  }, [dietaryFilter, menuItems, search, selectedCategoryId]);
+  }, [menuItems, search, selectedCategoryId]);
 
   const openDishCustomization = (item: PublicMenuItem, existingEntry?: CustomerCartEntry) => {
     setEditingCartEntry(existingEntry ?? null);
@@ -410,24 +408,6 @@ export default function CustomerQrOrderingPage() {
                         onChange={setSearch}
                         placeholder="Search dishes, pizzas, drinks..."
                       />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {(['', 'VEG', 'NON_VEG', 'EGG'] as const).map((diet) => (
-                        <Button
-                          key={diet || 'ALL'}
-                          size="sm"
-                          variant={dietaryFilter === diet ? 'orange' : 'outline'}
-                          onClick={() => setDietaryFilter(diet)}
-                        >
-                          {diet === ''
-                            ? 'All'
-                            : diet === 'VEG'
-                              ? 'Veg'
-                              : diet === 'NON_VEG'
-                                ? 'Non-Veg'
-                                : 'Egg'}
-                        </Button>
-                      ))}
                     </div>
                   </div>
 

@@ -21,7 +21,7 @@ import {
   PreparationTimeBadge,
 } from '@/features/menu/components/menu-badges';
 import { MenuSearchBar } from '@/features/menu/components/menu-statistics-card';
-import { DietaryType, MenuPreviewPayload } from '@/types/phase4';
+import { MenuPreviewPayload } from '@/types/phase4';
 
 type PreviewItem = MenuPreviewPayload['items'][number];
 
@@ -34,13 +34,11 @@ export function MenuPreview({
 }) {
   const [selectedCategory, setSelectedCategory] = React.useState('');
   const [search, setSearch] = React.useState('');
-  const [dietaryFilter, setDietaryFilter] = React.useState<'' | DietaryType>('');
   const [activeItem, setActiveItem] = React.useState<PreviewItem | null>(null);
 
   const filteredItems = React.useMemo(() => {
     return menu.items.filter((item) => {
       if (selectedCategory && item.categoryId !== selectedCategory) return false;
-      if (dietaryFilter && item.dietaryType !== dietaryFilter) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const hay = `${item.name} ${item.shortDescription ?? ''} ${item.description ?? ''} ${item.categoryName}`.toLowerCase();
@@ -48,7 +46,7 @@ export function MenuPreview({
       }
       return true;
     });
-  }, [dietaryFilter, menu.items, search, selectedCategory]);
+  }, [menu.items, search, selectedCategory]);
 
   const { restaurant, availability, categories } = menu;
   const primaryColor = restaurant.branding.primaryColor || '#2563EB';
@@ -134,24 +132,6 @@ export function MenuPreview({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex-1">
             <MenuSearchBar value={search} onChange={setSearch} />
-          </div>
-          <div className="flex items-center gap-2">
-            {(['', 'VEG', 'NON_VEG', 'EGG'] as const).map((diet) => (
-              <Button
-                key={diet || 'ALL'}
-                size="sm"
-                variant={dietaryFilter === diet ? 'default' : 'outline'}
-                onClick={() => setDietaryFilter(diet)}
-              >
-                {diet === ''
-                  ? 'All'
-                  : diet === 'VEG'
-                    ? 'Veg'
-                    : diet === 'NON_VEG'
-                      ? 'Non-Veg'
-                      : 'Egg'}
-              </Button>
-            ))}
           </div>
         </div>
 

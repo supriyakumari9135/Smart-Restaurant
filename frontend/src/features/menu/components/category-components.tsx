@@ -77,6 +77,12 @@ export function MenuCategoryCard({
           {category.description || 'No description provided for this category.'}
         </p>
 
+        {(!category.isActive || !category.isPublished) && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800">
+            Hidden from customer QR menu until both Active and Published are enabled.
+          </p>
+        )}
+
         {canManage && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
             <div className="flex items-center gap-1">
