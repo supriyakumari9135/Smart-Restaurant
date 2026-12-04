@@ -7,13 +7,16 @@ import {
   ChevronRight,
   Clock,
   MapPin,
+  Minus,
   Plus,
   ShoppingBag,
   Sparkles,
+  Star,
   Store,
   Utensils,
 } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import * as React from 'react';
 import { ErrorState } from '@/components/common/error-state';
@@ -38,6 +41,7 @@ import {
   PreparationTimeBadge,
 } from '@/features/menu/components/menu-badges';
 import { extractApiErrorMessage } from '@/lib/api-client';
+import { formatINR } from '@/lib/utils';
 import { customerOrderService } from '@/services/customer-order.service';
 import {
   buildCartContextKey,
@@ -71,6 +75,7 @@ export default function CustomerQrOrderingPage() {
   const incrementItem = useCustomerCartStore((state) => state.incrementItem);
   const decrementItem = useCustomerCartStore((state) => state.decrementItem);
   const removeItem = useCustomerCartStore((state) => state.removeItem);
+  const setCheckoutDraft = useCustomerCartStore((state) => state.setCheckoutDraft);
   const clearCart = useCustomerCartStore((state) => state.clearCart);
 
   const qrQuery = useQuery({
@@ -228,65 +233,140 @@ export default function CustomerQrOrderingPage() {
 
       <div className="mx-auto max-w-6xl space-y-6 px-4 pt-5 sm:px-6">
         {/* Screen 1 — QR Welcome Banner */}
-        <Card className="overflow-hidden border-[#E5E7EB] bg-white shadow-xs">
-          <div className="grid gap-4 p-5 sm:grid-cols-3 sm:items-center sm:p-6">
-            <div className="space-y-2 sm:col-span-2">
+        <Card className="overflow-hidden rounded-[26px] border-[#E5E7EB] bg-white shadow-[0_18px_45px_-15px_rgba(15,23,42,0.12)]">
+          <div className="relative overflow-hidden bg-gradient-to-r from-[#3B4BF5] via-[#6366F1] to-[#8B5CF6] px-5 pb-9 pt-5 text-white sm:px-7 sm:pt-6">
+            {restaurant.coverImage && (
+              <Image
+                src={restaurant.coverImage}
+                alt={restaurant.displayName}
+                fill
+                unoptimized
+                className="object-cover opacity-20"
+              />
+            )}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                {restaurant.logo ? (
+                  <Image
+                    src={restaurant.logo}
+                    alt={restaurant.displayName}
+                    width={48}
+                    height={48}
+                    unoptimized
+                    className="h-12 w-12 shrink-0 rounded-2xl border-2 border-white/40 bg-white object-cover p-0.5 shadow-sm"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/20 backdrop-blur-xs">
+                    <Utensils className="h-6 w-6 text-white" />
+                  </div>
+                )}
+                <div>
+                  <h1 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                    {restaurant.displayName}
+                  </h1>
+                  <p className="text-xs font-medium text-white/90">
+                    {restaurant.restaurantType} · Table {table.tableNumber}
+                  </p>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={ordering.restaurantStatus === 'OPEN' ? 'green' : 'red'}>
                   <Store className="h-3 w-3" />
                   {ordering.restaurantStatus}
                 </Badge>
-                <Badge variant="orange">Table {table.tableNumber}</Badge>
-                <Badge variant="neutral">
-                  <Clock className="h-3 w-3 text-[#2563EB]" />
+                <Badge variant="orange">
+                  <Clock className="h-3 w-3" />
                   ~{ordering.estimatedPreparationTime} min prep
                 </Badge>
               </div>
-
-              <h1 className="text-xl font-extrabold tracking-tight text-[#111827] sm:text-2xl">
-                Welcome to {restaurant.displayName}
-              </h1>
-
-              {restaurant.description ? (
-                <p className="text-sm text-[#64748B]">{restaurant.description}</p>
-              ) : (
-                <p className="flex items-center gap-1.5 text-xs text-[#64748B]">
-                  <MapPin className="h-3.5 w-3.5 text-[#F97316]" />
-                  {restaurant.address.street}, {restaurant.address.city}
-                </p>
-              )}
-
-              <div className="pt-1">
-                <CustomerTableServicesBar
-                  restaurantSlug={restaurantSlug}
-                  qrToken={qrToken}
-                  tableNumber={table.tableNumber}
-                  sessionActive={session.isValid}
-                  currency={currency}
-                />
-              </div>
-
-              <div className="pt-1">
-                <Button type="button" variant="orange" onClick={scrollToMenu}>
-                  Browse Menu
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
             </div>
 
-            {restaurant.coverImage && (
-              <div className="relative hidden h-32 overflow-hidden rounded-2xl border border-[#E5E7EB] sm:block">
-                <Image
-                  src={restaurant.coverImage}
-                  alt={restaurant.displayName}
-                  fill
-                  unoptimized
-                  className="object-cover"
-                />
+            <svg
+              viewBox="0 0 600 48"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute bottom-0 left-0 h-7 w-full"
+              aria-hidden="true"
+            >
+              <path
+                d="M0,28 C160,-6 410,48 600,14 L600,48 L0,48 Z"
+                fill="#FF7A18"
+                opacity="0.95"
+              />
+              <path
+                d="M0,34 C170,2 420,52 600,20 L600,48 L0,48 Z"
+                fill="#FFFFFF"
+              />
+            </svg>
+          </div>
+
+          <div className="space-y-4 px-5 pb-6 pt-3 sm:px-7">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#111827] sm:text-xl">
+                  Welcome to Table {table.tableNumber} 👋
+                </h2>
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#64748B]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#EC4899]" />
+                  <span>
+                    {restaurant.description
+                      ? restaurant.description
+                      : `${restaurant.address.street}, ${restaurant.address.city}`}
+                  </span>
+                </p>
               </div>
-            )}
+
+              <Button
+                type="button"
+                variant="orange"
+                className="rounded-full px-6 shadow-md shadow-orange-500/25"
+                onClick={scrollToMenu}
+              >
+                Browse Menu &amp; Order
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div id="table-services" className="border-t border-[#F1F5F9] pt-3">
+              <CustomerTableServicesBar
+                restaurantSlug={restaurantSlug}
+                qrToken={qrToken}
+                tableNumber={table.tableNumber}
+                sessionActive={session.isValid}
+                currency={currency}
+              />
+            </div>
           </div>
         </Card>
+
+        {/* Active Order Tracking Shortcut */}
+        {scopedCart.lastOrderAccessToken && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                <Clock className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="font-bold text-emerald-950">
+                  Your order {scopedCart.lastOrderNumber ? `(${scopedCart.lastOrderNumber})` : ''} is active!
+                </p>
+                <p className="text-emerald-800">
+                  Track live kitchen progress and rate your dishes once served.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/r/${encodeURIComponent(restaurantSlug)}/order/${encodeURIComponent(
+                scopedCart.lastOrderAccessToken
+              )}?tableQr=${encodeURIComponent(qrToken)}`}
+            >
+              <Button type="button" size="sm" variant="orange" className="rounded-full">
+                Track Live Order
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+        )}
 
         {/* Session / Availability Alerts (Screen 8 Error States) */}
         {checkoutDisabledReason && (
@@ -387,10 +467,23 @@ export default function CustomerQrOrderingPage() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     {filteredItems.map((item) => {
                       const soldOut = !item.isAvailable;
+                      const simpleCartEntry =
+                        item.addonGroups.length === 0
+                          ? scopedCart.items.find(
+                              (e) =>
+                                e.menuItemId === item.id &&
+                                e.selectedAddons.length === 0 &&
+                                !e.specialInstructions
+                            )
+                          : undefined;
+                      const totalQtyInCart = scopedCart.items
+                        .filter((e) => e.menuItemId === item.id)
+                        .reduce((sum, e) => sum + e.quantity, 0);
+
                       return (
                         <Card
                           key={item.id}
-                          className={`card-surface-hover flex flex-col justify-between overflow-hidden border-[#E5E7EB] bg-white ${
+                          className={`card-surface-hover flex flex-col justify-between overflow-hidden rounded-2xl border-[#E5E7EB] bg-white ${
                             soldOut ? 'opacity-80' : ''
                           }`}
                         >
@@ -398,7 +491,7 @@ export default function CustomerQrOrderingPage() {
                             onClick={() => openDishCustomization(item)}
                             className="cursor-pointer"
                           >
-                            <div className="relative h-44 w-full bg-[#F8FAFC]">
+                            <div className="relative h-40 w-full bg-[#F8FAFC]">
                               {item.primaryImage ? (
                                 <Image
                                   src={item.primaryImage}
@@ -418,6 +511,16 @@ export default function CustomerQrOrderingPage() {
                                 {item.isBestseller && <BestsellerBadge />}
                               </div>
 
+                              {(item.ratingCount ?? 0) > 0 && (
+                                <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-extrabold text-[#111827] shadow-xs">
+                                  <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" />
+                                  <span>{(item.averageRating ?? 0).toFixed(1)}</span>
+                                  <span className="font-medium text-[#64748B]">
+                                    ({item.ratingCount})
+                                  </span>
+                                </div>
+                              )}
+
                               {soldOut && (
                                 <div className="absolute inset-0 flex items-center justify-center bg-[#111827]/50">
                                   <Badge variant="red" className="px-3 py-1 text-xs">
@@ -427,7 +530,7 @@ export default function CustomerQrOrderingPage() {
                               )}
                             </div>
 
-                            <CardContent className="space-y-2 p-4">
+                            <CardContent className="space-y-1.5 p-4">
                               <div className="flex items-start justify-between gap-2">
                                 <div>
                                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#F97316]">
@@ -439,11 +542,11 @@ export default function CustomerQrOrderingPage() {
                                 </div>
                                 <div className="text-right">
                                   <p className="text-base font-extrabold text-[#111827]">
-                                    {currency} {item.price.toFixed(2)}
+                                    {formatINR(item.price)}
                                   </p>
                                   {item.compareAtPrice && item.compareAtPrice > item.price && (
                                     <p className="text-xs text-[#94A3B8] line-through">
-                                      {currency} {item.compareAtPrice.toFixed(2)}
+                                      {formatINR(item.compareAtPrice)}
                                     </p>
                                   )}
                                 </div>
@@ -457,7 +560,7 @@ export default function CustomerQrOrderingPage() {
                             </CardContent>
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#F8FAFC]/60 px-4 py-3">
+                          <div className="flex items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#F8FAFC]/60 px-4 py-2.5">
                             <div className="flex items-center gap-1.5">
                               <PreparationTimeBadge minutes={item.preparationTime} />
                               {item.addonGroups.length > 0 && (
@@ -470,11 +573,34 @@ export default function CustomerQrOrderingPage() {
 
                             {soldOut ? (
                               <Badge variant="red">Sold Out</Badge>
+                            ) : simpleCartEntry ? (
+                              <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white px-1.5 py-1 shadow-2xs">
+                                <button
+                                  type="button"
+                                  onClick={() => decrementItem(contextKey, simpleCartEntry.cartKey)}
+                                  aria-label={`Decrease ${item.name}`}
+                                  className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-50 text-[#EA580C] hover:bg-orange-100"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="min-w-4 text-center text-xs font-extrabold text-[#111827]">
+                                  {simpleCartEntry.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => incrementItem(contextKey, simpleCartEntry.cartKey)}
+                                  aria-label={`Increase ${item.name}`}
+                                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EA580C] text-white hover:bg-[#DC4E07]"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             ) : (
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="orange"
+                                className="rounded-full px-4"
                                 disabled={!ordering.canPlaceOrder}
                                 onClick={() => {
                                   if (item.addonGroups.length > 0) {
@@ -494,7 +620,11 @@ export default function CustomerQrOrderingPage() {
                                 }}
                               >
                                 <Plus className="h-3.5 w-3.5" />
-                                {item.addonGroups.length > 0 ? 'Customize' : 'Add'}
+                                {item.addonGroups.length > 0
+                                  ? totalQtyInCart > 0
+                                    ? `Customize (${totalQtyInCart})`
+                                    : 'Customize'
+                                  : 'Add'}
                               </Button>
                             )}
                           </div>
@@ -516,6 +646,10 @@ export default function CustomerQrOrderingPage() {
               serviceChargePercent={ordering.serviceChargePercent}
               canCheckout={ordering.canPlaceOrder && scopedCart.items.length > 0}
               checkoutDisabledReason={checkoutDisabledReason}
+              orderInstructions={scopedCart.orderInstructions}
+              onOrderInstructionsChange={(value) =>
+                setCheckoutDraft(contextKey, { orderInstructions: value })
+              }
               onIncrement={(key) => incrementItem(contextKey, key)}
               onDecrement={(key) => decrementItem(contextKey, key)}
               onRemove={(key) => removeItem(contextKey, key)}
@@ -573,6 +707,10 @@ export default function CustomerQrOrderingPage() {
             serviceChargePercent={ordering.serviceChargePercent}
             canCheckout={ordering.canPlaceOrder && scopedCart.items.length > 0}
             checkoutDisabledReason={checkoutDisabledReason}
+            orderInstructions={scopedCart.orderInstructions}
+            onOrderInstructionsChange={(value) =>
+              setCheckoutDraft(contextKey, { orderInstructions: value })
+            }
             onIncrement={(key) => incrementItem(contextKey, key)}
             onDecrement={(key) => decrementItem(contextKey, key)}
             onRemove={(key) => removeItem(contextKey, key)}

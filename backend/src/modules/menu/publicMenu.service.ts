@@ -188,6 +188,8 @@ export const publicMenuService = {
           isAvailable: item.isAvailable,
           availabilityStatus: item.availabilitySettings?.status ?? 'AVAILABLE',
           tags: item.tags ?? [],
+          averageRating: item.averageRating ?? 0,
+          ratingCount: item.ratingCount ?? 0,
           addonGroups: (item.addonGroupIds ?? [])
             .map((gid) => groupMap.get(gid.toString()))
             .filter(Boolean)
@@ -368,6 +370,8 @@ export const publicMenuService = {
       isAvailable: item.isAvailable,
       availabilityStatus: item.availabilitySettings?.status ?? 'AVAILABLE',
       tags: item.tags ?? [],
+      averageRating: item.averageRating ?? 0,
+      ratingCount: item.ratingCount ?? 0,
       addonGroups: addonGroups.map((g) => ({
         id: g._id.toString(),
         name: g.name,

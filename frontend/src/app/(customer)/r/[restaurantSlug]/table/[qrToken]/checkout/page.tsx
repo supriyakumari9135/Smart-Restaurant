@@ -39,6 +39,7 @@ export default function CustomerCheckoutPage() {
     (state) => state.cartsByContext[contextKey] ?? DEFAULT_EMPTY_CART
   );
   const setCheckoutDraft = useCustomerCartStore((state) => state.setCheckoutDraft);
+  const setLastOrder = useCustomerCartStore((state) => state.setLastOrder);
   const clearCart = useCustomerCartStore((state) => state.clearCart);
 
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -70,8 +71,14 @@ export default function CustomerCheckoutPage() {
         })),
       }),
     onSuccess: (createdOrder) => {
-      clearCart(contextKey);
       const token = createdOrder.orderAccessToken;
+      if (token) {
+        setLastOrder(contextKey, {
+          orderAccessToken: token,
+          orderNumber: createdOrder.orderNumber,
+        });
+      }
+      clearCart(contextKey);
       if (token) {
         router.replace(
           `/r/${encodeURIComponent(restaurantSlug)}/order/${encodeURIComponent(token)}?placed=1&tableQr=${encodeURIComponent(qrToken)}`

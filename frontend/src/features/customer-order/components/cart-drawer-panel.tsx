@@ -14,6 +14,8 @@ interface CartDrawerPanelProps {
   serviceChargePercent: number;
   canCheckout: boolean;
   checkoutDisabledReason?: string;
+  orderInstructions?: string;
+  onOrderInstructionsChange?: (value: string) => void;
   onIncrement: (cartKey: string) => void;
   onDecrement: (cartKey: string) => void;
   onRemove: (cartKey: string) => void;
@@ -29,6 +31,8 @@ export function CartDrawerPanel({
   serviceChargePercent,
   canCheckout,
   checkoutDisabledReason,
+  orderInstructions = '',
+  onOrderInstructionsChange,
   onIncrement,
   onDecrement,
   onRemove,
@@ -209,6 +213,26 @@ export function CartDrawerPanel({
               </span>
             </div>
           </div>
+
+          {onOrderInstructionsChange && (
+            <div className="space-y-1">
+              <label
+                htmlFor="cart-order-instructions"
+                className="text-[11px] font-semibold text-[#111827]"
+              >
+                Special Request / Remarks for Kitchen
+              </label>
+              <textarea
+                id="cart-order-instructions"
+                rows={2}
+                maxLength={500}
+                value={orderInstructions}
+                onChange={(e) => onOrderInstructionsChange(e.target.value)}
+                placeholder="e.g. extra cheese, no onion, less spicy..."
+                className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none"
+              />
+            </div>
+          )}
 
           {!canCheckout && checkoutDisabledReason && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">

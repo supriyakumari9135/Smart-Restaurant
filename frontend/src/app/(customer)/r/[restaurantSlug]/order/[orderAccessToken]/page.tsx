@@ -65,6 +65,8 @@ function OrderTrackingInner() {
       <div className="mx-auto max-w-2xl">
         <OrderTrackingView
           order={orderQuery.data}
+          restaurantSlug={restaurantSlug}
+          orderAccessToken={orderAccessToken}
           justPlaced={justPlaced}
           realtimeConnected={realtimeConnected}
           tableMenuHref={tableMenuHref}

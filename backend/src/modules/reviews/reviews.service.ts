@@ -1,12 +1,47 @@
 import mongoose from 'mongoose';
 import { HTTP_STATUS } from '../../constants/httpStatus';
+import { MenuItem } from '../../models/menuItem.model';
 import { Order } from '../../models/order.model';
+import { Restaurant } from '../../models/restaurant.model';
 import { IReview, Review } from '../../models/review.model';
 import { auditService } from '../../services/audit.service';
+import { menuCacheService } from '../../services/menuCache.service';
 import { AppError } from '../../utils/AppError';
+import { hashToken, timingSafeEqualHex } from '../../utils/crypto';
 import { resolvePublicQrTableAndSession } from '../../utils/publicQrContext';
 import { assertValidObjectId } from '../../utils/sanitize';
 import { notificationsService } from '../notifications/notifications.service';
+
+async function applyMenuItemRatings(
+  restaurantId: mongoose.Types.ObjectId,
+  itemRatings: { menuItemId: string; rating: number }[]
+) {
+  if (!itemRatings.length) return;
+
+  const uniqueRatings = new Map<string, number>();
+  for (const entry of itemRatings) {
+    if (mongoose.Types.ObjectId.isValid(entry.menuItemId)) {
+      uniqueRatings.set(entry.menuItemId, entry.rating);
+    }
+  }
+
+  for (const [menuItemId, rating] of uniqueRatings.entries()) {
+    const item = await MenuItem.findOne({
+      _id: new mongoose.Types.ObjectId(menuItemId),
+      restaurantId,
+    });
+    if (!item) continue;
+    const oldCount = item.ratingCount ?? 0;
+    const oldAvg = item.averageRating ?? 0;
+    const newCount = oldCount + 1;
+    const newAvg = Number(((oldAvg * oldCount + rating) / newCount).toFixed(2));
+    item.ratingCount = newCount;
+    item.averageRating = newAvg;
+    await item.save();
+  }
+
+  menuCacheService.invalidateRestaurant(restaurantId.toString());
+}
 
 function serializeReview(doc: IReview) {
   return {
@@ -44,6 +79,7 @@ export const reviewsService = {
     cleanlinessRating?: number;
     ambienceRating?: number;
     comment?: string;
+    itemRatings?: { menuItemId: string; rating: number }[];
   }) {
     const { restaurant, table, session } = await resolvePublicQrTableAndSession({
       slug: params.slug,
@@ -51,13 +87,15 @@ export const reviewsService = {
       requireActiveSession: true,
     });
 
-    const firstOrder = await Order.findOne({
+    const sessionOrders = await Order.find({
       restaurantId: restaurant._id,
       tableSessionId: session!._id,
       status: { $ne: 'CANCELLED' },
     })
-      .select('_id customerName')
+      .select('_id customerName items')
       .lean();
+
+    const firstOrder = sessionOrders[0];
 
     if (!firstOrder) {
       throw new AppError(
@@ -80,6 +118,20 @@ export const reviewsService = {
       );
     }
 
+    const resolvedItemRatings =
+      params.itemRatings && params.itemRatings.length > 0
+        ? params.itemRatings
+        : Array.from(
+            new Set(
+              sessionOrders.flatMap((ord) =>
+                (ord.items ?? []).map((it) => it.menuItemId.toString())
+              )
+            )
+          ).map((menuItemId) => ({
+            menuItemId,
+            rating: params.foodRating ?? params.overallRating,
+          }));
+
     let review: IReview;
     try {
       review = await Review.create({
@@ -95,6 +147,12 @@ export const reviewsService = {
         cleanlinessRating: params.cleanlinessRating ?? params.overallRating,
         ambienceRating: params.ambienceRating ?? params.overallRating,
         comment: params.comment,
+        itemRatings: resolvedItemRatings
+          .filter((r) => mongoose.Types.ObjectId.isValid(r.menuItemId))
+          .map((r) => ({
+            menuItemId: new mongoose.Types.ObjectId(r.menuItemId),
+            rating: r.rating,
+          })),
       });
     } catch (err: unknown) {
       if ((err as { code?: number })?.code === 11000) {
@@ -107,6 +165,8 @@ export const reviewsService = {
       throw err;
     }
 
+    await applyMenuItemRatings(restaurant._id, resolvedItemRatings);
+
     await notificationsService.create({
       restaurantId: restaurant._id.toString(),
       targetRoles: ['OWNER', 'MANAGER'],
@@ -115,6 +175,101 @@ export const reviewsService = {
       message: params.comment
         ? params.comment.slice(0, 120)
         : `Guest left a ${params.overallRating}/5 rating.`,
+      targetType: 'Review',
+      targetId: review._id.toString(),
+    });
+
+    return serializeReview(review);
+  },
+
+  async createPublicOrderReview(params: {
+    slug: string;
+    orderAccessToken: string;
+    customerName?: string;
+    overallRating: number;
+    comment?: string;
+    itemRatings?: { menuItemId: string; rating: number }[];
+  }) {
+    const normalizedSlug = params.slug.trim().toLowerCase();
+    const restaurant = await Restaurant.findOne({ slug: normalizedSlug, status: 'ACTIVE' }).lean();
+    if (!restaurant) {
+      throw new AppError('Restaurant not found', HTTP_STATUS.NOT_FOUND, 'RESTAURANT_NOT_FOUND');
+    }
+
+    const tokenHash = hashToken(params.orderAccessToken.trim());
+    const order = await Order.findOne({
+      restaurantId: restaurant._id,
+      orderAccessTokenHash: tokenHash,
+    })
+      .select('+orderAccessTokenHash')
+      .lean();
+
+    if (!order || !timingSafeEqualHex(order.orderAccessTokenHash, tokenHash)) {
+      throw new AppError('Order not found', HTTP_STATUS.NOT_FOUND, 'ORDER_NOT_FOUND');
+    }
+
+    if (order.status !== 'SERVED') {
+      throw new AppError(
+        'You can submit a rating once your order is completed (served).',
+        HTTP_STATUS.BAD_REQUEST,
+        'ORDER_NOT_COMPLETED'
+      );
+    }
+
+    const existing = await Review.findOne({
+      restaurantId: restaurant._id,
+      tableSessionId: order.tableSessionId,
+    }).lean();
+
+    if (existing) {
+      throw new AppError(
+        'Feedback has already been submitted for this dining session.',
+        HTTP_STATUS.CONFLICT,
+        'DUPLICATE_SESSION_REVIEW'
+      );
+    }
+
+    const resolvedItemRatings =
+      params.itemRatings && params.itemRatings.length > 0
+        ? params.itemRatings
+        : Array.from(new Set((order.items ?? []).map((it) => it.menuItemId.toString()))).map(
+            (menuItemId) => ({
+              menuItemId,
+              rating: params.overallRating,
+            })
+          );
+
+    const review = await Review.create({
+      restaurantId: restaurant._id,
+      tableId: order.tableId,
+      tableNumberSnapshot: order.tableNumberSnapshot,
+      tableSessionId: order.tableSessionId,
+      orderId: order._id,
+      customerName: params.customerName || order.customerName || 'Guest',
+      overallRating: params.overallRating,
+      foodRating: params.overallRating,
+      serviceRating: params.overallRating,
+      cleanlinessRating: params.overallRating,
+      ambienceRating: params.overallRating,
+      comment: params.comment,
+      itemRatings: resolvedItemRatings
+        .filter((r) => mongoose.Types.ObjectId.isValid(r.menuItemId))
+        .map((r) => ({
+          menuItemId: new mongoose.Types.ObjectId(r.menuItemId),
+          rating: r.rating,
+        })),
+    });
+
+    await applyMenuItemRatings(restaurant._id, resolvedItemRatings);
+
+    await notificationsService.create({
+      restaurantId: restaurant._id.toString(),
+      targetRoles: ['OWNER', 'MANAGER'],
+      type: 'REVIEW_SUBMITTED',
+      title: `New ${params.overallRating}★ Order Review (${order.orderNumber})`,
+      message: params.comment
+        ? params.comment.slice(0, 120)
+        : `Guest rated ${order.orderNumber} ${params.overallRating}/5 stars.`,
       targetType: 'Review',
       targetId: review._id.toString(),
     });

@@ -9,9 +9,13 @@ import { createPublicOrderSchema } from '../orders/order.validation';
 import { ordersController } from '../orders/orders.controller';
 import { handlePaymentWebhook, verifyPayment } from '../payments/payments.controller';
 import { createPaymentIntentSchema, verifyPaymentSchema } from '../payments/payments.validation';
-import { createPublicReviewSchema } from '../reviews/reviews.validation';
+import {
+  createPublicOrderReviewSchema,
+  createPublicReviewSchema,
+} from '../reviews/reviews.validation';
 import { createPublicServiceRequestSchema } from '../service-requests/serviceRequests.validation';
 import {
+  createPublicOrderReview,
   createPublicPaymentIntentByQr,
   createPublicReview,
   createPublicServiceRequest,
@@ -104,6 +108,12 @@ publicRouter.post(
   publicOrderRateLimiter,
   validateRequest({ body: createPublicReviewSchema }),
   createPublicReview
+);
+publicRouter.post(
+  '/restaurants/:slug/orders/:orderAccessToken/review',
+  publicOrderRateLimiter,
+  validateRequest({ body: createPublicOrderReviewSchema }),
+  createPublicOrderReview
 );
 
 export { publicRouter };

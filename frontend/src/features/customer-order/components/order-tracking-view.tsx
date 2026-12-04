@@ -1,19 +1,24 @@
 'use client';
 
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   ChefHat,
   Clock,
   RefreshCw,
+  Star,
   Utensils,
   Wifi,
   XCircle,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import * as React from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { extractApiErrorMessage } from '@/lib/api-client';
+import { customerOrderService } from '@/services/customer-order.service';
 import { CustomerOrderSummary, PublicOrderStatus } from '@/types/phase5';
 
 const TIMELINE_STEPS: {
@@ -56,6 +61,8 @@ const STATUS_BADGE_MAP: Record<
 
 export function OrderTrackingView({
   order,
+  restaurantSlug,
+  orderAccessToken,
   justPlaced,
   realtimeConnected,
   tableMenuHref,
@@ -63,14 +70,51 @@ export function OrderTrackingView({
   isRefreshing,
 }: {
   order: CustomerOrderSummary;
+  restaurantSlug?: string;
+  orderAccessToken?: string;
   justPlaced?: boolean;
   realtimeConnected: boolean;
   tableMenuHref?: string | null;
   onManualRefresh: () => void;
   isRefreshing: boolean;
 }) {
+  const queryClient = useQueryClient();
   const statusBadge = STATUS_BADGE_MAP[order.status];
   const activeStepIndex = TIMELINE_STEPS.findIndex((step) => step.status === order.status);
+
+  const [overallRating, setOverallRating] = React.useState(5);
+  const [itemRatingsMap, setItemRatingsMap] = React.useState<Record<string, number>>(() => {
+    const initial: Record<string, number> = {};
+    for (const it of order.items) {
+      initial[it.menuItemId] = 5;
+    }
+    return initial;
+  });
+  const [comment, setComment] = React.useState('');
+  const [customerName, setCustomerName] = React.useState('');
+  const [reviewSubmitted, setReviewSubmitted] = React.useState(false);
+  const [reviewError, setReviewError] = React.useState<string | null>(null);
+
+  const reviewMutation = useMutation({
+    mutationFn: () =>
+      customerOrderService.submitOrderReview(restaurantSlug!, orderAccessToken!, {
+        customerName: customerName.trim() || undefined,
+        overallRating,
+        comment: comment.trim() || undefined,
+        itemRatings: Object.entries(itemRatingsMap).map(([menuItemId, rating]) => ({
+          menuItemId,
+          rating,
+        })),
+      }),
+    onSuccess: async () => {
+      setReviewError(null);
+      setReviewSubmitted(true);
+      if (restaurantSlug) {
+        await queryClient.invalidateQueries({ queryKey: ['public-customer-menu', restaurantSlug] });
+      }
+    },
+    onError: (err) => setReviewError(extractApiErrorMessage(err)),
+  });
 
   return (
     <div className="space-y-6">
@@ -299,6 +343,140 @@ export function OrderTrackingView({
           </div>
         </CardContent>
       </Card>
+
+      {/* Post-Completion Rating & Dish Reviews */}
+      {order.status === 'SERVED' && restaurantSlug && orderAccessToken && (
+        <Card className="border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-orange-50/40 shadow-xs">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Star className="h-5 w-5 fill-[#F59E0B] text-[#F59E0B]" />
+              Rate Your Completed Order &amp; Dishes
+            </CardTitle>
+            <CardDescription>
+              Your dish ratings help other guests and appear directly on every menu item.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {reviewSubmitted ? (
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+                <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600" />
+                <p className="text-sm font-bold text-emerald-950">
+                  Thank you! Your ratings have been published to the menu.
+                </p>
+                {tableMenuHref && (
+                  <Link href={tableMenuHref} className="inline-block">
+                    <Button type="button" size="sm" variant="orange">
+                      View Updated Menu Ratings
+                    </Button>
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <>
+                {reviewError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#EF4444]">
+                    {reviewError}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-bold text-[#111827]">Overall Experience</p>
+                  <div className="flex gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setOverallRating(star)}
+                        className="rounded-lg p-1 transition hover:scale-110"
+                        aria-label={`Rate overall ${star} stars`}
+                      >
+                        <Star
+                          className={`h-6 w-6 ${
+                            star <= overallRating
+                              ? 'fill-[#F59E0B] text-[#F59E0B]'
+                              : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Per-Dish Star Ratings */}
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-[#111827]">Rate Each Dish</p>
+                  <div className="space-y-2">
+                    {Array.from(
+                      new Map(order.items.map((it) => [it.menuItemId, it])).values()
+                    ).map((dish) => {
+                      const currentDishRating = itemRatingsMap[dish.menuItemId] ?? 5;
+                      return (
+                        <div
+                          key={dish.menuItemId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5"
+                        >
+                          <span className="text-xs font-semibold text-[#111827]">
+                            {dish.itemName}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() =>
+                                  setItemRatingsMap((prev) => ({
+                                    ...prev,
+                                    [dish.menuItemId]: star,
+                                  }))
+                                }
+                                aria-label={`Rate ${dish.itemName} ${star} stars`}
+                                className="p-0.5"
+                              >
+                                <Star
+                                  className={`h-4 w-4 ${
+                                    star <= currentDishRating
+                                      ? 'fill-[#F59E0B] text-[#F59E0B]'
+                                      : 'text-slate-300'
+                                  }`}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Your name (optional)"
+                    className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="Share a quick comment (optional)..."
+                    className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+
+                <Button
+                  type="button"
+                  variant="orange"
+                  className="w-full rounded-full"
+                  disabled={reviewMutation.isPending}
+                  onClick={() => reviewMutation.mutate()}
+                >
+                  {reviewMutation.isPending ? 'Submitting Review...' : 'Submit Order & Dish Ratings'}
+                </Button>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {tableMenuHref && (
         <div className="flex justify-center">

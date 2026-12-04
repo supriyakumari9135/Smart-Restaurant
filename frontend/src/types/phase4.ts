@@ -200,6 +200,8 @@ export interface MenuPreviewPayload {
     isAvailable: boolean;
     availabilityStatus: ItemAvailabilityStatus;
     tags: string[];
+    averageRating?: number;
+    ratingCount?: number;
     addonGroups: {
       id: string;
       name: string;

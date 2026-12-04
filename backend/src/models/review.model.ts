@@ -15,6 +15,10 @@ export interface IReview extends Document {
   cleanlinessRating: number;
   ambienceRating: number;
   comment?: string;
+  itemRatings?: {
+    menuItemId: mongoose.Types.ObjectId;
+    rating: number;
+  }[];
   ownerResponse?: {
     text: string;
     respondedBy: mongoose.Types.ObjectId;
@@ -38,6 +42,12 @@ const reviewSchema = new Schema<IReview>(
     cleanlinessRating: { type: Number, required: true, min: 1, max: 5 },
     ambienceRating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, trim: true, maxlength: 1000 },
+    itemRatings: [
+      {
+        menuItemId: { type: Schema.Types.ObjectId, ref: 'MenuItem', required: true },
+        rating: { type: Number, required: true, min: 1, max: 5 },
+      },
+    ],
     ownerResponse: {
       text: { type: String, trim: true, maxlength: 600 },
       respondedBy: { type: Schema.Types.ObjectId, ref: 'User' },

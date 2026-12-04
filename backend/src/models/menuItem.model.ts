@@ -56,6 +56,8 @@ export interface IMenuItem extends Document {
   isArchived: boolean;
   displayOrder: number;
   tags: string[];
+  averageRating: number;
+  ratingCount: number;
   addonGroupIds: mongoose.Types.ObjectId[];
   availabilitySettings: IMenuItemAvailabilitySettings;
   createdBy: mongoose.Types.ObjectId;
@@ -208,6 +210,17 @@ const menuItemSchema = new Schema<IMenuItem>(
     tags: {
       type: [String],
       default: [],
+    },
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    ratingCount: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     addonGroupIds: [
       {

@@ -82,4 +82,21 @@ export const customerOrderService = {
     );
     return response.data.data!;
   },
+
+  async submitOrderReview(
+    restaurantSlug: string,
+    orderAccessToken: string,
+    payload: {
+      customerName?: string;
+      overallRating: number;
+      comment?: string;
+      itemRatings?: { menuItemId: string; rating: number }[];
+    }
+  ) {
+    const response = await apiClient.post<ApiResponse<unknown>>(
+      `/public/restaurants/${encodeURIComponent(restaurantSlug)}/orders/${encodeURIComponent(orderAccessToken)}/review`,
+      payload
+    );
+    return response.data.data;
+  },
 };

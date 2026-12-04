@@ -51,6 +51,8 @@ interface ScopedCartData {
   customerName: string;
   customerPhone: string;
   orderInstructions: string;
+  lastOrderAccessToken?: string;
+  lastOrderNumber?: string;
 }
 
 const EMPTY_SCOPED_CART: ScopedCartData = {
@@ -71,6 +73,10 @@ interface CustomerCartStoreState {
   setCheckoutDraft: (
     contextKey: string,
     draft: Partial<Pick<ScopedCartData, 'customerName' | 'customerPhone' | 'orderInstructions'>>
+  ) => void;
+  setLastOrder: (
+    contextKey: string,
+    order: { orderAccessToken: string; orderNumber: string }
   ) => void;
   clearCart: (contextKey: string) => void;
 }
@@ -278,13 +284,35 @@ export const useCustomerCartStore = create<CustomerCartStoreState>()(
           };
         }),
 
+      setLastOrder: (contextKey, order) =>
+        set((state) => {
+          const current = state.cartsByContext[contextKey] ?? EMPTY_SCOPED_CART;
+          return {
+            cartsByContext: {
+              ...state.cartsByContext,
+              [contextKey]: {
+                ...current,
+                lastOrderAccessToken: order.orderAccessToken,
+                lastOrderNumber: order.orderNumber,
+              },
+            },
+          };
+        }),
+
       clearCart: (contextKey) =>
-        set((state) => ({
-          cartsByContext: {
-            ...state.cartsByContext,
-            [contextKey]: EMPTY_SCOPED_CART,
-          },
-        })),
+        set((state) => {
+          const current = state.cartsByContext[contextKey];
+          return {
+            cartsByContext: {
+              ...state.cartsByContext,
+              [contextKey]: {
+                ...EMPTY_SCOPED_CART,
+                lastOrderAccessToken: current?.lastOrderAccessToken,
+                lastOrderNumber: current?.lastOrderNumber,
+              },
+            },
+          };
+        }),
     }),
     {
       name: 'smart-restaurant-customer-cart-v1',

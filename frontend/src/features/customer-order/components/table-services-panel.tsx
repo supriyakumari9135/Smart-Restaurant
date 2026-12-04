@@ -149,55 +149,56 @@ export function CustomerTableServicesBar({
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <Button
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <button
           type="button"
-          size="sm"
-          variant="outline"
           disabled={!sessionActive}
           onClick={() => {
             setServiceMessage(null);
             setServiceError(null);
             setServiceOpen(true);
           }}
+          className="flex items-center justify-center gap-2 rounded-2xl border border-pink-100 bg-[#FFF1F5] px-3 py-2.5 text-xs font-bold text-[#111827] transition hover:brightness-95 disabled:opacity-50"
         >
-          <HandPlatter className="h-3.5 w-3.5 text-[#EC4899]" />
-          Call Waiter / Service
-        </Button>
+          <HandPlatter className="h-4 w-4 shrink-0 text-[#EC4899]" />
+          <span className="truncate">Call Waiter / Service</span>
+        </button>
 
-        <Button type="button" size="sm" variant="outline" onClick={() => setWifiOpen(true)}>
-          <Wifi className="h-3.5 w-3.5 text-[#10B981]" />
-          Guest Wi-Fi
-        </Button>
-
-        <Button
+        <button
           type="button"
-          size="sm"
-          variant="outline"
+          onClick={() => setWifiOpen(true)}
+          className="flex items-center justify-center gap-2 rounded-2xl border border-emerald-100 bg-[#ECFDF5] px-3 py-2.5 text-xs font-bold text-[#111827] transition hover:brightness-95"
+        >
+          <Wifi className="h-4 w-4 shrink-0 text-[#10B981]" />
+          <span className="truncate">Guest Wi-Fi</span>
+        </button>
+
+        <button
+          type="button"
           disabled={!sessionActive}
           onClick={() => {
             setOnlinePayError(null);
             setBillOpen(true);
           }}
+          className="flex items-center justify-center gap-2 rounded-2xl border border-blue-100 bg-[#EFF6FF] px-3 py-2.5 text-xs font-bold text-[#111827] transition hover:brightness-95 disabled:opacity-50"
         >
-          <Receipt className="h-3.5 w-3.5 text-[#2563EB]" />
-          View Bill
-        </Button>
+          <Receipt className="h-4 w-4 shrink-0 text-[#2563EB]" />
+          <span className="truncate">View Bill</span>
+        </button>
 
-        <Button
+        <button
           type="button"
-          size="sm"
-          variant="outline"
           disabled={!sessionActive}
           onClick={() => {
             setReviewMessage(null);
             setReviewError(null);
             setReviewOpen(true);
           }}
+          className="flex items-center justify-center gap-2 rounded-2xl border border-amber-100 bg-[#FFFBEB] px-3 py-2.5 text-xs font-bold text-[#111827] transition hover:brightness-95 disabled:opacity-50"
         >
-          <Star className="h-3.5 w-3.5 text-[#FACC15]" />
-          Feedback
-        </Button>
+          <Star className="h-4 w-4 shrink-0 text-[#F59E0B]" />
+          <span className="truncate">Feedback</span>
+        </button>
       </div>
 
       {/* Service Request Dialog */}

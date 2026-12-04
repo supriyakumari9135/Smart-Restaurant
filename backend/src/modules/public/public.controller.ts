@@ -246,11 +246,33 @@ export const createPublicReview = asyncHandler(
       cleanlinessRating: req.body.cleanlinessRating,
       ambienceRating: req.body.ambienceRating,
       comment: req.body.comment,
+      itemRatings: req.body.itemRatings,
     });
 
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
       message: 'Thank you for your feedback!',
+      data,
+    });
+  }
+);
+
+export const createPublicOrderReview = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const slug = String(req.params.slug ?? '').trim().toLowerCase();
+    const orderAccessToken = String(req.params.orderAccessToken ?? '').trim();
+    const data = await reviewsService.createPublicOrderReview({
+      slug,
+      orderAccessToken,
+      customerName: req.body.customerName,
+      overallRating: req.body.overallRating,
+      comment: req.body.comment,
+      itemRatings: req.body.itemRatings,
+    });
+
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message: 'Thank you for rating your order!',
       data,
     });
   }
