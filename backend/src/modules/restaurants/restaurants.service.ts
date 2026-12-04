@@ -161,6 +161,9 @@ export const restaurantsService = {
           defaultCountry: restaurant?.address?.country ?? 'India',
         },
       });
+    } else if (settings.general?.currency === 'USD') {
+      settings.general.currency = 'INR';
+      await settings.save();
     }
     return settings;
   },

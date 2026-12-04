@@ -494,7 +494,7 @@ export function FoodItemForm({
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]/70 p-4">
           <h4 className="text-xs font-bold uppercase tracking-wider text-[#10B981]">
-            Section C · Pricing ({currency})
+            Section C · Pricing ({currency === 'USD' || !currency ? 'INR' : currency} ₹)
           </h4>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">

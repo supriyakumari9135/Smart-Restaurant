@@ -33,7 +33,8 @@ export default function OwnerNotificationsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 
-  const items = notificationsQuery.data?.items ?? [];
+  const rawItems = notificationsQuery.data?.items;
+  const items = Array.isArray(rawItems) ? rawItems : [];
   const unread = notificationsQuery.data?.unreadCount ?? 0;
 
   return (
