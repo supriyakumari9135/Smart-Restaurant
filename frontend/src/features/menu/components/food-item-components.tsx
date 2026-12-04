@@ -78,9 +78,9 @@ export function MenuItemCard({
       <Card className="card-surface-hover">
         <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]">
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
               {imageSrc ? (
-                <Image src={imageSrc} alt={item.name} fill unoptimized className="object-cover" />
+                <Image src={imageSrc} alt={item.name} fill unoptimized className="object-contain" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-[#8B5CF6]/40">
                   <Utensils className="h-6 w-6" />
@@ -161,9 +161,9 @@ export function MenuItemCard({
   return (
     <Card className="card-surface-hover flex flex-col justify-between overflow-hidden">
       <div>
-        <div className="relative h-44 w-full bg-[#F8FAFC]">
+        <div className="relative aspect-square w-full bg-white">
           {imageSrc ? (
-            <Image src={imageSrc} alt={item.name} fill unoptimized className="object-cover" />
+            <Image src={imageSrc} alt={item.name} fill unoptimized className="object-contain" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 text-[#8B5CF6]/40">
               <Utensils className="h-10 w-10" />
@@ -891,14 +891,14 @@ export function FoodItemForm({
           Section H · Final Customer Menu Card Preview
         </h4>
         <div className="mx-auto max-w-sm overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-sm">
-          <div className="relative h-36 w-full bg-[#F8FAFC]">
+          <div className="relative aspect-square w-full bg-white">
             {previewPrimaryImage ? (
               <Image
                 src={previewPrimaryImage}
                 alt="Card preview"
                 fill
                 unoptimized
-                className="object-cover"
+                className="object-contain"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">

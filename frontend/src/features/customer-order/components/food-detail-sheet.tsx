@@ -200,14 +200,14 @@ function FoodDetailInnerForm({
 
   return (
     <div className="space-y-4">
-      <div className="relative h-48 w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC]">
+      <div className="relative mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
         {item.primaryImage ? (
           <Image
             src={item.primaryImage}
             alt={item.name}
             fill
             unoptimized
-            className="object-cover"
+            className="object-contain"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">

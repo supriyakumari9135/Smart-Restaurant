@@ -195,14 +195,14 @@ export function MenuPreview({
                   soldOut ? 'opacity-80' : ''
                 }`}
               >
-                <div className="relative h-44 w-full bg-[#F8FAFC]">
+                <div className="relative aspect-square w-full bg-white">
                   {item.primaryImage ? (
                     <Image
                       src={item.primaryImage}
                       alt={item.name}
                       fill
                       unoptimized
-                      className={`object-cover ${soldOut ? 'grayscale-[50%]' : ''}`}
+                      className={`object-contain ${soldOut ? 'grayscale-[50%]' : ''}`}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-50 via-purple-50 to-orange-50 text-[#8B5CF6]/40">
@@ -283,13 +283,13 @@ export function MenuPreview({
               </DialogHeader>
 
               {activeItem.primaryImage && (
-                <div className="relative h-48 w-full overflow-hidden rounded-xl border border-[#E5E7EB]">
+                <div className="relative mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
                   <Image
                     src={activeItem.primaryImage}
                     alt={activeItem.name}
                     fill
                     unoptimized
-                    className="object-cover"
+                    className="object-contain"
                   />
                 </div>
               )}

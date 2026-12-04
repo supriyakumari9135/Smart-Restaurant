@@ -496,14 +496,14 @@ export default function CustomerQrOrderingPage() {
                             onClick={() => openDishCustomization(item)}
                             className="cursor-pointer"
                           >
-                            <div className="relative h-40 w-full bg-[#F8FAFC]">
+                            <div className="relative aspect-square w-full bg-white">
                               {item.primaryImage ? (
                                 <Image
                                   src={item.primaryImage}
                                   alt={item.name}
                                   fill
                                   unoptimized
-                                  className={`object-cover ${soldOut ? 'grayscale-[55%]' : ''}`}
+                                  className={`object-contain ${soldOut ? 'grayscale-[55%]' : ''}`}
                                 />
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center bg-[#F8FAFC] text-[#94A3B8]">
