@@ -146,9 +146,20 @@ export const operationsService = {
     const res = await apiClient.get<NotificationsResponse>('/notifications', {
       params: unreadOnly ? { unreadOnly: true } : undefined,
     });
+    const rawData = res.data.data as unknown;
+    type AlertItem = NonNullable<NotificationsResponse['data']>[number];
+    const items = Array.isArray(rawData)
+      ? (rawData as AlertItem[])
+      : Array.isArray((rawData as { items?: AlertItem[] } | null)?.items)
+        ? (rawData as { items: AlertItem[] }).items
+        : [];
+    const unreadCount =
+      typeof res.data.unreadCount === 'number'
+        ? res.data.unreadCount
+        : ((rawData as { unreadCount?: number } | null)?.unreadCount ?? 0);
     return {
-      items: res.data.data ?? [],
-      unreadCount: res.data.unreadCount ?? 0,
+      items,
+      unreadCount,
     };
   },
 

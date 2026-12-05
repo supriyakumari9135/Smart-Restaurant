@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, HandPlatter, Play } from 'lucide-react';
+import { CheckCircle2, ClipboardList, HandPlatter, Play, Plus } from 'lucide-react';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
@@ -9,17 +9,28 @@ import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useOperationsSocket } from '@/hooks/use-operations-socket';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { operationsService } from '@/services/operations.service';
-import { ServiceRequestStatus } from '@/types/operations';
+import { ServiceRequestStatus, StaffTaskType } from '@/types/operations';
 
 export default function OwnerServiceRequestsPage() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = React.useState<'' | ServiceRequestStatus>('');
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [taskModalOpen, setTaskModalOpen] = React.useState(false);
+  const [newTaskType, setNewTaskType] = React.useState<StaffTaskType>('CLEANING');
+  const [newTaskTitle, setNewTaskTitle] = React.useState('');
+  const [newTaskDesc, setNewTaskDesc] = React.useState('');
   const { connected } = useOperationsSocket();
 
   const requestsQuery = useQuery({
@@ -31,10 +42,36 @@ export default function OwnerServiceRequestsPage() {
     refetchInterval: connected ? 15000 : 6000,
   });
 
+  const tasksQuery = useQuery({
+    queryKey: ['staff-tasks', 'owner'],
+    queryFn: () => operationsService.listStaffTasks(),
+    refetchInterval: connected ? 15000 : 6000,
+  });
+
   const invalidate = async () => {
     setActionError(null);
-    await queryClient.invalidateQueries({ queryKey: ['service-requests'] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['service-requests'] }),
+      queryClient.invalidateQueries({ queryKey: ['staff-tasks'] }),
+    ]);
   };
+
+  const createTaskMutation = useMutation({
+    mutationFn: () =>
+      operationsService.createStaffTask({
+        taskType: newTaskType,
+        title: newTaskTitle.trim(),
+        description: newTaskDesc.trim() || undefined,
+        priority: 'NORMAL',
+      }),
+    onSuccess: async () => {
+      setTaskModalOpen(false);
+      setNewTaskTitle('');
+      setNewTaskDesc('');
+      await invalidate();
+    },
+    onError: (e) => setActionError(extractApiErrorMessage(e)),
+  });
 
   const acceptMutation = useMutation({
     mutationFn: (id: string) => operationsService.acceptServiceRequest(id),
@@ -174,7 +211,112 @@ export default function OwnerServiceRequestsPage() {
             )}
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ClipboardList className="h-4 w-4 text-[#2563EB]" />
+              Staff Shift Tasks
+            </CardTitle>
+            <Button type="button" size="sm" onClick={() => setTaskModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add Task
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {tasksQuery.isLoading ? (
+              <LoadingState variant="skeleton" rows={3} />
+            ) : (tasksQuery.data ?? []).length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#64748B]">
+                No staff tasks created yet. Click &ldquo;Add Task&rdquo; to assign a floor task.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {(tasksQuery.data ?? []).map((task, idx) => (
+                  <div
+                    key={task.id ?? (task as { _id?: string })._id ?? `task-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-3.5"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#111827]">{task.title}</span>
+                        <Badge variant="neutral">{task.taskType}</Badge>
+                        <Badge
+                          variant={
+                            task.status === 'COMPLETED'
+                              ? 'green'
+                              : task.status === 'IN_PROGRESS'
+                                ? 'orange'
+                                : 'yellow'
+                          }
+                        >
+                          {task.status}
+                        </Badge>
+                      </div>
+                      {task.description && (
+                        <p className="mt-1 text-xs text-[#64748B]">{task.description}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
+
+      <Dialog open={taskModalOpen} onOpenChange={setTaskModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Staff Task</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold text-[#111827]">Task Type</label>
+              <select
+                value={newTaskType}
+                onChange={(e) => setNewTaskType(e.target.value as StaffTaskType)}
+                className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
+              >
+                <option value="CLEANING">Table Cleaning</option>
+                <option value="ASSISTANCE">Assistance</option>
+                <option value="SERVING">Serving</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#111827]">Title</label>
+              <Input
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                placeholder="e.g., Clean Table T-1 and reset cutlery"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#111827]">Details (optional)</label>
+              <textarea
+                rows={2}
+                value={newTaskDesc}
+                onChange={(e) => setNewTaskDesc(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setTaskModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={!newTaskTitle.trim() || createTaskMutation.isPending}
+                onClick={() => createTaskMutation.mutate()}
+              >
+                {createTaskMutation.isPending ? 'Creating...' : 'Create Task'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ProtectedRoute>
   );
 }

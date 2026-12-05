@@ -8,7 +8,6 @@ import {
   ClipboardList,
   HandPlatter,
   Play,
-  Plus,
   Sparkles,
   Utensils,
 } from 'lucide-react';
@@ -19,13 +18,6 @@ import { LoadingState } from '@/components/common/loading-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useOperationsSocket } from '@/hooks/use-operations-socket';
 import { extractApiErrorMessage } from '@/lib/api-client';
@@ -33,18 +25,14 @@ import { useAuth } from '@/lib/auth-provider';
 import { operationsService } from '@/services/operations.service';
 import { ordersService } from '@/services/orders.service';
 import { useUiStore } from '@/stores/ui-store';
-import { ServiceRequestStatus, StaffTaskType } from '@/types/operations';
+import { ServiceRequestStatus } from '@/types/operations';
 
 export default function StaffDashboardPage() {
   const queryClient = useQueryClient();
-  const { activeMembership, hasPermission } = useAuth();
+  const { activeMembership } = useAuth();
   const activeTab = useUiStore((s) => s.waiterActiveTab);
   const setWaiterAlertCount = useUiStore((s) => s.setWaiterAlertCount);
   const [actionError, setActionError] = React.useState<string | null>(null);
-  const [taskModalOpen, setTaskModalOpen] = React.useState(false);
-  const [newTaskTitle, setNewTaskTitle] = React.useState('');
-  const [newTaskDesc, setNewTaskDesc] = React.useState('');
-  const [newTaskType, setNewTaskType] = React.useState<StaffTaskType>('ASSISTANCE');
 
   const { connected } = useOperationsSocket();
 
@@ -117,23 +105,6 @@ export default function StaffDashboardPage() {
     mutationFn: ({ id, status }: { id: string; status: ServiceRequestStatus }) =>
       operationsService.updateStaffTaskStatus(id, status),
     onSuccess: invalidateAll,
-    onError: (e) => setActionError(extractApiErrorMessage(e)),
-  });
-
-  const createTaskMutation = useMutation({
-    mutationFn: () =>
-      operationsService.createStaffTask({
-        taskType: newTaskType,
-        title: newTaskTitle,
-        description: newTaskDesc || undefined,
-        priority: 'NORMAL',
-      }),
-    onSuccess: async () => {
-      setTaskModalOpen(false);
-      setNewTaskTitle('');
-      setNewTaskDesc('');
-      await invalidateAll();
-    },
     onError: (e) => setActionError(extractApiErrorMessage(e)),
   });
 
@@ -217,9 +188,9 @@ export default function StaffDashboardPage() {
                       All ready kitchen orders have been served.
                     </p>
                   ) : (
-                    readyOrders.map((order) => (
+                    readyOrders.map((order, idx) => (
                       <div
-                        key={order.id}
+                        key={order.id ?? (order as { _id?: string })._id ?? `ready-${idx}`}
                         className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div>
@@ -265,9 +236,9 @@ export default function StaffDashboardPage() {
                       No tables currently flagged for cleaning.
                     </p>
                   ) : (
-                    cleaningTables.map((tbl) => (
+                    cleaningTables.map((tbl, idx) => (
                       <div
-                        key={tbl.id}
+                        key={tbl.id ?? (tbl as { _id?: string })._id ?? `tbl-${idx}`}
                         className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white p-3.5"
                       >
                         <div>
@@ -310,9 +281,9 @@ export default function StaffDashboardPage() {
                     No active customer service requests.
                   </p>
                 ) : (
-                  openServiceRequests.map((req) => (
+                  openServiceRequests.map((req, idx) => (
                     <div
-                      key={req.id}
+                      key={req.id ?? (req as { _id?: string })._id ?? `req-${idx}`}
                       className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div>
@@ -395,12 +366,6 @@ export default function StaffDashboardPage() {
                   <ClipboardList className="h-4 w-4 text-[#2563EB]" />
                   Shift Tasks
                 </CardTitle>
-                {hasPermission(PERMISSIONS.STAFF_MANAGE) && (
-                  <Button type="button" size="sm" onClick={() => setTaskModalOpen(true)}>
-                    <Plus className="h-4 w-4" />
-                    Add Task
-                  </Button>
-                )}
               </CardHeader>
               <CardContent className="space-y-3">
                 {tasksQuery.isLoading ? (
@@ -410,9 +375,9 @@ export default function StaffDashboardPage() {
                     No floor tasks queued right now.
                   </p>
                 ) : (
-                  (tasksQuery.data ?? []).map((task) => (
+                  (tasksQuery.data ?? []).map((task, idx) => (
                     <div
-                      key={task.id}
+                      key={task.id ?? (task as { _id?: string })._id ?? `task-${idx}`}
                       className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div>
@@ -481,12 +446,16 @@ export default function StaffDashboardPage() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-2.5">
-                {(notificationsQuery.data?.items ?? []).length === 0 ? (
-                  <p className="py-6 text-center text-xs text-[#64748B]">No alerts yet.</p>
-                ) : (
-                  (notificationsQuery.data?.items ?? []).map((n) => (
+                {(() => {
+                  const alerts = Array.isArray(notificationsQuery.data?.items)
+                    ? notificationsQuery.data.items
+                    : [];
+                  if (alerts.length === 0) {
+                    return <p className="py-6 text-center text-xs text-[#64748B]">No alerts yet.</p>;
+                  }
+                  return alerts.map((n, idx) => (
                     <div
-                      key={n._id}
+                      key={n._id ?? (n as { id?: string }).id ?? `alert-${idx}`}
                       className={`rounded-xl border p-3.5 ${
                         n.isRead ? 'border-[#E5E7EB] bg-white' : 'border-blue-200 bg-blue-50/50'
                       }`}
@@ -494,68 +463,12 @@ export default function StaffDashboardPage() {
                       <p className="text-xs font-bold text-[#111827]">{n.title}</p>
                       <p className="mt-0.5 text-xs text-[#64748B]">{n.message}</p>
                     </div>
-                  ))
-                )}
+                  ));
+                })()}
               </CardContent>
             </Card>
           )}
         </div>
-
-        {/* Add Shift Task Modal */}
-        <Dialog open={taskModalOpen} onOpenChange={setTaskModalOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create Floor Shift Task</DialogTitle>
-              <DialogDescription>Add an actionable task for floor staff.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-[#111827]">Task Type</label>
-                <select
-                  value={newTaskType}
-                  onChange={(e) => setNewTaskType(e.target.value as StaffTaskType)}
-                  className="mt-1 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
-                >
-                  <option value="ASSISTANCE">Assistance</option>
-                  <option value="CLEANING">Table Cleaning</option>
-                  <option value="SERVING">Serving</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#111827]">Title</label>
-                <input
-                  type="text"
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="e.g., Refill cutlery caddy at Patio section"
-                  className="mt-1 w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#111827]">Details (optional)</label>
-                <textarea
-                  rows={2}
-                  value={newTaskDesc}
-                  onChange={(e) => setNewTaskDesc(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setTaskModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={!newTaskTitle.trim() || createTaskMutation.isPending}
-                  onClick={() => createTaskMutation.mutate()}
-                >
-                  Create Task
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
       </>
     </ProtectedRoute>
   );
