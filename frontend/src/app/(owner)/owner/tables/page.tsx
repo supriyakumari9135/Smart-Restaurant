@@ -251,6 +251,64 @@ export default function OwnerTablesPage() {
     },
   });
 
+  const startAllSessionsMutation = useMutation({
+    mutationFn: async () => {
+      const currentTables = tablesQuery.data?.items ?? [];
+      const currentSessions = activeSessionsQuery.data ?? [];
+      const activeIds = new Set(currentSessions.map((s) => s.tableId));
+      const targets = currentTables.filter((t) => t.isActive && !activeIds.has(t.id));
+      if (targets.length === 0) {
+        return { started: 0, total: 0 };
+      }
+      const results = await Promise.allSettled(
+        targets.map((t) => tablesService.openSession(t.id, { guestCount: t.capacity || 2 }))
+      );
+      const started = results.filter((r) => r.status === 'fulfilled').length;
+      return { started, total: targets.length };
+    },
+    onSuccess: ({ started, total }) => {
+      setFeedback({
+        type: 'success',
+        text:
+          total === 0
+            ? 'All active tables already have an open dining session.'
+            : `Started dining sessions for ${started} of ${total} table(s).`,
+      });
+      void refreshAll();
+    },
+    onError: (err) => {
+      setFeedback({ type: 'error', text: extractApiErrorMessage(err) });
+    },
+  });
+
+  const markAllAvailableMutation = useMutation({
+    mutationFn: async () => {
+      const currentTables = tablesQuery.data?.items ?? [];
+      const targets = currentTables.filter((t) => t.isActive && t.status !== 'AVAILABLE');
+      if (targets.length === 0) {
+        return { updated: 0, total: 0 };
+      }
+      const results = await Promise.allSettled(
+        targets.map((t) => tablesService.updateTableStatus(t.id, 'AVAILABLE'))
+      );
+      const updated = results.filter((r) => r.status === 'fulfilled').length;
+      return { updated, total: targets.length };
+    },
+    onSuccess: ({ updated, total }) => {
+      setFeedback({
+        type: 'success',
+        text:
+          total === 0
+            ? 'All active tables are already marked as Available.'
+            : `Marked ${updated} of ${total} table(s) as Available.`,
+      });
+      void refreshAll();
+    },
+    onError: (err) => {
+      setFeedback({ type: 'error', text: extractApiErrorMessage(err) });
+    },
+  });
+
   const tables = React.useMemo(() => tablesQuery.data?.items ?? [], [tablesQuery.data]);
   const sections = React.useMemo(() => sectionsQuery.data ?? [], [sectionsQuery.data]);
   const floors = React.useMemo(() => floorsQuery.data ?? [], [floorsQuery.data]);
@@ -279,6 +337,26 @@ export default function OwnerTablesPage() {
             badge={<Badge variant="purple">{summary.total} Tables</Badge>}
             actions={
               <div className="flex flex-wrap items-center gap-2.5">
+                {canManageSessions && tables.length > 0 && (
+                  <Button
+                    variant="outline"
+                    disabled={startAllSessionsMutation.isPending}
+                    onClick={() => startAllSessionsMutation.mutate()}
+                  >
+                    <Users className="h-4 w-4 text-[#2563EB]" />
+                    {startAllSessionsMutation.isPending ? 'Starting...' : 'Start All Sessions'}
+                  </Button>
+                )}
+                {canUpdate && tables.length > 0 && (
+                  <Button
+                    variant="outline"
+                    disabled={markAllAvailableMutation.isPending}
+                    onClick={() => markAllAvailableMutation.mutate()}
+                  >
+                    <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+                    {markAllAvailableMutation.isPending ? 'Updating...' : 'Make All Available'}
+                  </Button>
+                )}
                 {canManageQr && (
                   <Link href={APP_ROUTES.OWNER_QR_MANAGEMENT}>
                     <Button variant="outline">

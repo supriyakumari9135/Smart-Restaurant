@@ -17,6 +17,19 @@ export interface CreateRestaurantPayload {
   tableCount?: number;
   description?: string;
   logo?: string;
+  submitForReview?: boolean;
+}
+
+export interface OnboardingTrackingStatus {
+  trackingId: string;
+  name: string;
+  slug: string;
+  email: string;
+  restaurantType: string;
+  status: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE';
+  onboardingStatus: 'INCOMPLETE' | 'COMPLETED';
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface OnboardingStatusResponse {
@@ -36,10 +49,29 @@ export const onboardingService = {
 
   async createRestaurant(
     payload: CreateRestaurantPayload
-  ): Promise<AuthSessionPayload & { restaurant: RestaurantProfile }> {
+  ): Promise<
+    AuthSessionPayload & {
+      restaurant: RestaurantProfile;
+      trackingId?: string;
+      underReview?: boolean;
+    }
+  > {
     const res = await apiClient.post<
-      ApiResponse<AuthSessionPayload & { restaurant: RestaurantProfile }>
+      ApiResponse<
+        AuthSessionPayload & {
+          restaurant: RestaurantProfile;
+          trackingId?: string;
+          underReview?: boolean;
+        }
+      >
     >('/onboarding/restaurant', payload);
+    return res.data.data!;
+  },
+
+  async trackApplication(trackingId: string): Promise<OnboardingTrackingStatus> {
+    const res = await apiClient.get<ApiResponse<OnboardingTrackingStatus>>(
+      `/public/onboarding/track/${encodeURIComponent(trackingId.trim().toUpperCase())}`
+    );
     return res.data.data!;
   },
 

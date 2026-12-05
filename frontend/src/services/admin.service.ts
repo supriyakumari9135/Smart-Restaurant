@@ -59,6 +59,7 @@ export interface AdminRestaurantItem {
   id: string;
   name: string;
   slug: string;
+  trackingId?: string;
   email: string;
   phone: string;
   restaurantType: string;

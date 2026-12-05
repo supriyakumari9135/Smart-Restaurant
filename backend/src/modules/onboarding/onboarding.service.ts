@@ -35,6 +35,17 @@ async function generateUniqueSlug(name: string): Promise<string> {
   return `${base}-${suffix}`;
 }
 
+async function generateTrackingId(): Promise<string> {
+  const year = new Date().getFullYear();
+  for (let i = 0; i < 5; i += 1) {
+    const code = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const candidate = `TRK-${year}-${code}`;
+    const exists = await Restaurant.exists({ trackingId: candidate });
+    if (!exists) return candidate;
+  }
+  return `TRK-${year}-${Date.now().toString(36).toUpperCase()}`;
+}
+
 export const onboardingService = {
   async getOnboardingStatus(user: IUser) {
     const ownedRestaurants = await Restaurant.find({ ownerId: user._id }).sort({ createdAt: -1 });
@@ -85,6 +96,8 @@ export const onboardingService = {
     }
 
     const slug = await generateUniqueSlug(input.name);
+    const trackingId = await generateTrackingId();
+    const isReviewFlow = Boolean(input.submitForReview);
     const ownerPermissions = getPermissionsForRole(USER_ROLES.OWNER);
 
     const createdRestaurant = await runInTransaction(async (session) => {
@@ -93,6 +106,7 @@ export const onboardingService = {
           {
             name: input.name,
             slug,
+            trackingId,
             email: input.email.toLowerCase(),
             phone: input.phone,
             restaurantType: input.restaurantType,
@@ -101,8 +115,8 @@ export const onboardingService = {
             logo: input.logo,
             address: input.address,
             ownerId: user._id,
-            status: 'ACTIVE',
-            onboardingStatus: 'COMPLETED',
+            status: isReviewFlow ? 'INACTIVE' : 'ACTIVE',
+            onboardingStatus: isReviewFlow ? 'INCOMPLETE' : 'COMPLETED',
             subscription: {
               plan: 'TRIAL',
               status: 'TRIALING',
@@ -155,6 +169,8 @@ export const onboardingService = {
     return {
       restaurant: createdRestaurant,
       session: sessionResult,
+      trackingId: createdRestaurant.trackingId,
+      underReview: isReviewFlow,
     };
   },
 

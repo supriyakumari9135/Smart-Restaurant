@@ -102,6 +102,7 @@ export const listAllRestaurants = asyncHandler(
         id: r._id.toString(),
         name: r.name,
         slug: r.slug,
+        trackingId: r.trackingId,
         email: r.email,
         phone: r.phone,
         restaurantType: r.restaurantType,

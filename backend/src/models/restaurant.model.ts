@@ -102,6 +102,7 @@ export interface IRestaurant extends Document {
   operatingTimezone: string;
   branding: IRestaurantBranding;
   ownerId: mongoose.Types.ObjectId;
+  trackingId?: string;
   status: RestaurantStatus;
   onboardingStatus: OnboardingStatus;
   subscription: IRestaurantSubscription;
@@ -284,6 +285,13 @@ const restaurantSchema = new Schema<IRestaurant>(
       ref: 'User',
       required: true,
       index: true,
+    },
+    trackingId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      unique: true,
+      sparse: true,
     },
     status: {
       type: String,

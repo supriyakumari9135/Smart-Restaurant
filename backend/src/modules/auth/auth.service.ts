@@ -7,7 +7,7 @@ import { USER_ROLES, UserRole } from '../../constants/roles';
 import { EmailVerificationToken } from '../../models/emailVerificationToken.model';
 import { PasswordResetToken } from '../../models/passwordResetToken.model';
 import { RefreshSession } from '../../models/refreshSession.model';
-import { IRestaurant } from '../../models/restaurant.model';
+import { IRestaurant, Restaurant } from '../../models/restaurant.model';
 import { RestaurantMembership } from '../../models/restaurantMembership.model';
 import { IUser, User } from '../../models/user.model';
 import { auditService } from '../../services/audit.service';
@@ -444,6 +444,30 @@ export const authService = {
     await user.save();
 
     const sessionResult = await issueAuthSession({ user, meta });
+
+    if (
+      !user.isSuperAdmin &&
+      !sessionResult.activeMembership &&
+      !sessionResult.requiresRestaurantSelection
+    ) {
+      const pendingRest = await Restaurant.findOne({
+        ownerId: user._id,
+        status: 'INACTIVE',
+        onboardingStatus: 'INCOMPLETE',
+      })
+        .select('name trackingId')
+        .lean();
+
+      if (pendingRest) {
+        throw new AppError(
+          `Your restaurant "${pendingRest.name}" is currently under admin review${
+            pendingRest.trackingId ? ` (Tracking ID: ${pendingRest.trackingId})` : ''
+          }. You will be able to sign in once approved by the admin.`,
+          HTTP_STATUS.FORBIDDEN,
+          'ONBOARDING_UNDER_REVIEW'
+        );
+      }
+    }
 
     await auditService.record({
       actorUserId: user._id,

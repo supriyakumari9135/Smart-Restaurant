@@ -119,6 +119,11 @@ export default function SuperAdminOnboardingPage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-[#111827]">{rest.name}</span>
+                        {rest.trackingId && (
+                          <Badge variant="neutral" className="font-mono">
+                            {rest.trackingId}
+                          </Badge>
+                        )}
                         <Badge
                           variant={rest.onboardingStatus === 'COMPLETED' ? 'green' : 'yellow'}
                         >
