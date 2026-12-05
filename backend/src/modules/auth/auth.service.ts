@@ -7,7 +7,7 @@ import { USER_ROLES, UserRole } from '../../constants/roles';
 import { EmailVerificationToken } from '../../models/emailVerificationToken.model';
 import { PasswordResetToken } from '../../models/passwordResetToken.model';
 import { RefreshSession } from '../../models/refreshSession.model';
-import { IRestaurant, Restaurant } from '../../models/restaurant.model';
+import { IRestaurant } from '../../models/restaurant.model';
 import { RestaurantMembership } from '../../models/restaurantMembership.model';
 import { IUser, User } from '../../models/user.model';
 import { auditService } from '../../services/audit.service';
@@ -53,6 +53,11 @@ export interface SerializedUser {
   avatar?: string;
   emailVerified: boolean;
   accountStatus: string;
+  registrationTrackingId?: string;
+  restaurantNameHint?: string;
+  adminReviewStatus?: string;
+  adminReviewNote?: string;
+  reviewedAt?: Date;
   isSuperAdmin: boolean;
   lastLoginAt?: Date;
   createdAt: Date;
@@ -86,10 +91,24 @@ export function serializeUser(user: IUser): SerializedUser {
     avatar: user.avatar,
     emailVerified: user.emailVerified,
     accountStatus: user.accountStatus,
+    registrationTrackingId: user.registrationTrackingId,
+    restaurantNameHint: user.restaurantNameHint,
+    adminReviewStatus: user.adminReviewStatus,
+    adminReviewNote: user.adminReviewNote,
+    reviewedAt: user.reviewedAt,
     isSuperAdmin: user.isSuperAdmin,
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
   };
+}
+
+function generateRegistrationTrackingId(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `TRK-${y}${m}${d}-${suffix}`;
 }
 
 export async function loadActiveUserMemberships(
@@ -226,6 +245,8 @@ export const authService = {
     const rawVerificationToken = generateOpaqueToken(32);
     const verificationTokenHash = hashToken(rawVerificationToken);
     const verificationExpiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+    const trackingId = generateRegistrationTrackingId();
+    const restaurantNameHint = input.restaurantName?.trim() || undefined;
 
     const createdUser = await runInTransaction(async (session) => {
       const [user] = await User.create(
@@ -238,6 +259,9 @@ export const authService = {
             passwordHash,
             emailVerified: false,
             accountStatus: 'PENDING_VERIFICATION',
+            registrationTrackingId: trackingId,
+            restaurantNameHint,
+            adminReviewStatus: 'UNDER_REVIEW',
             isSuperAdmin: false,
           },
         ],
@@ -270,6 +294,8 @@ export const authService = {
       targetType: 'User',
       targetId: createdUser._id,
       metadata: {
+        trackingId,
+        restaurantNameHint,
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       },
@@ -277,8 +303,10 @@ export const authService = {
 
     return {
       user: serializeUser(createdUser),
+      trackingId,
+      reviewStatus: 'UNDER_REVIEW' as const,
       emailDeliveryMode: emailResult.mode,
-      ...( !env.IS_PRODUCTION && emailResult.preview
+      ...(!env.IS_PRODUCTION && emailResult.preview
         ? { devEmailPreview: emailResult.preview }
         : {}),
     };
@@ -321,6 +349,7 @@ export const authService = {
       await tokenRecord.save(session ? { session } : undefined);
 
       user.emailVerified = true;
+      user.adminReviewStatus = 'APPROVED';
       if (user.accountStatus === 'PENDING_VERIFICATION') {
         user.accountStatus = 'ACTIVE';
       }
@@ -432,11 +461,23 @@ export const authService = {
       throw new AppError('Your account is disabled.', HTTP_STATUS.FORBIDDEN, 'ACCOUNT_DISABLED');
     }
 
+    if (user.accountStatus === 'REJECTED' || user.adminReviewStatus === 'REJECTED') {
+      throw new AppError(
+        `Your restaurant registration${user.registrationTrackingId ? ` (${user.registrationTrackingId})` : ''} was rejected by admin.${
+          user.adminReviewNote ? ` Reason: ${user.adminReviewNote}` : ''
+        }`,
+        HTTP_STATUS.FORBIDDEN,
+        'ACCOUNT_REJECTED'
+      );
+    }
+
     if (!user.emailVerified || user.accountStatus === 'PENDING_VERIFICATION') {
       throw new AppError(
-        'Please verify your email address before signing in.',
+        `Your restaurant account is currently under admin review${
+          user.registrationTrackingId ? ` (Tracking ID: ${user.registrationTrackingId})` : ''
+        }. You can sign in once an administrator approves your request.`,
         HTTP_STATUS.FORBIDDEN,
-        'EMAIL_NOT_VERIFIED'
+        'ACCOUNT_UNDER_REVIEW'
       );
     }
 
@@ -444,30 +485,6 @@ export const authService = {
     await user.save();
 
     const sessionResult = await issueAuthSession({ user, meta });
-
-    if (
-      !user.isSuperAdmin &&
-      !sessionResult.activeMembership &&
-      !sessionResult.requiresRestaurantSelection
-    ) {
-      const pendingRest = await Restaurant.findOne({
-        ownerId: user._id,
-        status: 'INACTIVE',
-        onboardingStatus: 'INCOMPLETE',
-      })
-        .select('name trackingId')
-        .lean();
-
-      if (pendingRest) {
-        throw new AppError(
-          `Your restaurant "${pendingRest.name}" is currently under admin review${
-            pendingRest.trackingId ? ` (Tracking ID: ${pendingRest.trackingId})` : ''
-          }. You will be able to sign in once approved by the admin.`,
-          HTTP_STATUS.FORBIDDEN,
-          'ONBOARDING_UNDER_REVIEW'
-        );
-      }
-    }
 
     await auditService.record({
       actorUserId: user._id,
@@ -764,5 +781,45 @@ export const authService = {
     meta: RequestClientMeta
   ): Promise<AuthSessionResult> {
     return issueAuthSession({ user, preferredRestaurantId, meta });
+  },
+
+  async trackRegistrationStatus(query: { trackingId?: string; email?: string }) {
+    const filter: Record<string, unknown> = { isSuperAdmin: { $ne: true } };
+    if (query.trackingId) {
+      filter.registrationTrackingId = query.trackingId.trim().toUpperCase();
+    } else if (query.email) {
+      filter.normalizedEmail = normalizeEmail(query.email);
+    }
+
+    const user = await User.findOne(filter).lean();
+    if (!user) {
+      throw new AppError(
+        'No restaurant registration found with the provided Tracking ID or email address.',
+        HTTP_STATUS.NOT_FOUND,
+        'TRACKING_NOT_FOUND'
+      );
+    }
+
+    const reviewStatus =
+      user.adminReviewStatus ??
+      (user.accountStatus === 'ACTIVE'
+        ? 'APPROVED'
+        : user.accountStatus === 'REJECTED'
+          ? 'REJECTED'
+          : 'UNDER_REVIEW');
+
+    return {
+      trackingId: user.registrationTrackingId ?? null,
+      name: user.name,
+      email: user.email,
+      phone: user.phone ?? null,
+      restaurantNameHint: user.restaurantNameHint ?? null,
+      accountStatus: user.accountStatus,
+      reviewStatus,
+      reviewNote: user.adminReviewNote ?? null,
+      submittedAt: user.createdAt,
+      reviewedAt: user.reviewedAt ?? null,
+      canLogin: user.accountStatus === 'ACTIVE' && Boolean(user.emailVerified),
+    };
   },
 };

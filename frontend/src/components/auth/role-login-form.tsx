@@ -317,12 +317,14 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
           {serverError && (
             <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#EF4444]">
               <p>{serverError}</p>
-              {serverError.toLowerCase().includes('verify') && (
+              {(serverError.toLowerCase().includes('review') ||
+                serverError.toLowerCase().includes('tracking') ||
+                serverError.toLowerCase().includes('rejected')) && (
                 <Link
-                  href={APP_ROUTES.VERIFY_EMAIL}
-                  className="mt-1 inline-block font-bold text-[#2563EB] hover:underline"
+                  href={APP_ROUTES.TRACK_STATUS}
+                  className="mt-1.5 inline-block font-bold text-[#2563EB] hover:underline"
                 >
-                  Open Email Verification &rarr;
+                  Track Account Verification Status &rarr;
                 </Link>
               )}
             </div>
@@ -397,15 +399,24 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
           </form>
 
           {rolePortal === 'OWNER' || rolePortal === 'ALL' ? (
-            <p className="mt-6 text-center text-xs text-[#64748B]">
-              New restaurant owner?{' '}
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center text-xs text-[#64748B]">
+              <span>
+                New restaurant owner?{' '}
+                <Link
+                  href={APP_ROUTES.REGISTER}
+                  className="font-semibold text-[#2563EB] hover:underline"
+                >
+                  Create an account
+                </Link>
+              </span>
+              <span>·</span>
               <Link
-                href={APP_ROUTES.REGISTER}
-                className="font-semibold text-[#2563EB] hover:underline"
+                href={APP_ROUTES.TRACK_STATUS}
+                className="font-semibold text-[#EA580C] hover:underline"
               >
-                Create an account
+                Track verification status
               </Link>
-            </p>
+            </div>
           ) : null}
         </div>
       </div>

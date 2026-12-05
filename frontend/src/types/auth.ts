@@ -8,10 +8,29 @@ export interface AuthUser {
   phone?: string;
   avatar?: string;
   emailVerified: boolean;
-  accountStatus: 'ACTIVE' | 'PENDING_VERIFICATION' | 'SUSPENDED' | 'DISABLED';
+  accountStatus: 'ACTIVE' | 'PENDING_VERIFICATION' | 'REJECTED' | 'SUSPENDED' | 'DISABLED';
+  registrationTrackingId?: string;
+  restaurantNameHint?: string;
+  adminReviewStatus?: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
+  adminReviewNote?: string;
+  reviewedAt?: string;
   isSuperAdmin: boolean;
   lastLoginAt?: string;
   createdAt: string;
+}
+
+export interface RegistrationTrackingResult {
+  trackingId: string | null;
+  name: string;
+  email: string;
+  phone: string | null;
+  restaurantNameHint: string | null;
+  accountStatus: string;
+  reviewStatus: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
+  reviewNote: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+  canLogin: boolean;
 }
 
 export interface RestaurantMembershipSummary {

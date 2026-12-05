@@ -59,7 +59,6 @@ export interface AdminRestaurantItem {
   id: string;
   name: string;
   slug: string;
-  trackingId?: string;
   email: string;
   phone: string;
   restaurantType: string;
@@ -195,10 +194,21 @@ export const adminService = {
 
   async updateUserStatus(
     userId: string,
-    accountStatus: 'ACTIVE' | 'SUSPENDED' | 'DISABLED',
+    accountStatus: 'ACTIVE' | 'SUSPENDED' | 'DISABLED' | 'REJECTED',
     reason?: string
   ): Promise<void> {
     await apiClient.patch(`/admin/users/${userId}/status`, { accountStatus, reason });
+  },
+
+  async reviewUserRegistration(
+    userId: string,
+    payload: { decision: 'APPROVE' | 'REJECT'; note?: string }
+  ): Promise<AuthUser> {
+    const res = await apiClient.patch<ApiResponse<AuthUser>>(
+      `/admin/users/${userId}/review`,
+      payload
+    );
+    return res.data.data!;
   },
 
   async listPlans(): Promise<SubscriptionPlanRecord[]> {

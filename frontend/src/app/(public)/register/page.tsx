@@ -1,7 +1,20 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  Clock,
+  Copy,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Phone,
+  Search,
+  User,
+} from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
@@ -18,6 +31,7 @@ import { authService, RegisterResponseData } from '@/services/auth.service';
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [copiedTracking, setCopiedTracking] = React.useState(false);
   const [registeredResult, setRegisteredResult] = React.useState<RegisterResponseData | null>(
     null
   );
@@ -30,6 +44,7 @@ export default function RegisterPage() {
     resolver: zodResolver(registerFormSchema),
     defaultValues: {
       name: '',
+      restaurantName: '',
       email: '',
       phone: '',
       password: '',
@@ -43,11 +58,22 @@ export default function RegisterPage() {
     try {
       const result = await authService.register({
         ...values,
+        restaurantName: values.restaurantName?.trim() || undefined,
         acceptTerms: true,
       });
       setRegisteredResult(result);
     } catch (error) {
       setServerError(extractApiErrorMessage(error));
+    }
+  };
+
+  const handleCopyTrackingId = async (trackingId: string) => {
+    try {
+      await navigator.clipboard.writeText(trackingId);
+      setCopiedTracking(true);
+      setTimeout(() => setCopiedTracking(false), 2000);
+    } catch {
+      // Ignore clipboard failures
     }
   };
 
@@ -62,8 +88,8 @@ export default function RegisterPage() {
               Launch Your Digital Restaurant OS
             </h1>
             <p className="text-sm leading-relaxed text-[#64748B]">
-              Create your restaurant owner account in seconds. After verifying your email, our
-              guided onboarding wizard sets up your restaurant profile and isolated tenant space.
+              Submit your restaurant owner account request. No email OTP is required — our platform
+              admin manually verifies every restaurant and unlocks your sign-in access.
             </p>
           </div>
 
@@ -72,25 +98,36 @@ export default function RegisterPage() {
             <ul className="space-y-2 text-[#64748B]">
               <li className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
-                1. Verify your email ownership
+                1. Receive your unique Tracking ID immediately
               </li>
               <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[#8B5CF6]" />
-                2. Complete the 4-step Restaurant Wizard
+                <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+                2. Platform Admin verifies &amp; approves your request
               </li>
               <li className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-                3. Invite Managers, Kitchen &amp; Waiter staff
+                3. Sign in, complete restaurant setup &amp; go live
               </li>
             </ul>
           </div>
 
-          <p className="text-xs text-[#64748B]">
-            Already registered?{' '}
-            <Link href={APP_ROUTES.LOGIN} className="font-semibold text-[#2563EB] hover:underline">
-              Sign in here
-            </Link>
-          </p>
+          <div className="space-y-1.5 text-xs text-[#64748B]">
+            <p>
+              Already registered?{' '}
+              <Link href={APP_ROUTES.LOGIN} className="font-semibold text-[#2563EB] hover:underline">
+                Sign in here
+              </Link>
+            </p>
+            <p>
+              Waiting for approval?{' '}
+              <Link
+                href={APP_ROUTES.TRACK_STATUS}
+                className="font-semibold text-[#EA580C] hover:underline"
+              >
+                Track verification status
+              </Link>
+            </p>
+          </div>
         </div>
 
         {/* Right Form Column */}
@@ -100,50 +137,73 @@ export default function RegisterPage() {
           </div>
 
           {registeredResult ? (
-            <Card className="border-emerald-200 bg-emerald-50/50 shadow-none">
+            <Card className="border-amber-200 bg-amber-50/40 shadow-none">
               <CardContent className="space-y-4 p-6">
                 <div className="flex items-start gap-3">
-                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#10B981]" />
+                  <Clock className="mt-0.5 h-6 w-6 shrink-0 text-[#D97706]" />
                   <div className="space-y-1">
-                    <h2 className="text-base font-bold text-[#111827]">
-                      Check your inbox to verify your email
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-bold text-[#111827]">
+                        Account Request Submitted — Under Admin Review
+                      </h2>
+                      <Badge variant="yellow">UNDER REVIEW</Badge>
+                    </div>
                     <p className="text-sm text-[#64748B]">
-                      We created a pending account for{' '}
+                      Your registration for{' '}
                       <span className="font-semibold text-[#111827]">
                         {registeredResult.user.email}
-                      </span>
-                      . Verify your email before starting restaurant onboarding.
+                      </span>{' '}
+                      has been sent to the Super Admin for manual verification. Once approved, you
+                      can sign in immediately.
                     </p>
                   </div>
                 </div>
 
-                {registeredResult.devEmailPreview?.actionUrl && (
-                  <div className="rounded-xl border border-blue-200 bg-white p-4 text-xs">
-                    <p className="font-bold text-[#2563EB]">
-                      Development Email Preview Mode
-                    </p>
-                    <p className="mt-1 text-[#64748B]">
-                      SMTP is in preview mode. Use this development verification link directly:
-                    </p>
-                    <Link
-                      href={registeredResult.devEmailPreview.actionUrl.replace(
-                        /^https?:\/\/[^/]+/,
-                        ''
-                      )}
-                      className="mt-2 inline-flex items-center gap-1 font-semibold text-[#2563EB] hover:underline"
+                <div className="rounded-xl border border-amber-200 bg-white p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Your Verification Tracking ID
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
+                    <code className="rounded-lg bg-[#F8FAFC] px-3 py-1.5 font-mono text-base font-extrabold tracking-wide text-[#111827]">
+                      {registeredResult.trackingId}
+                    </code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleCopyTrackingId(registeredResult.trackingId)}
                     >
-                      Verify Email Now
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                      {copiedTracking ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy Tracking ID
+                        </>
+                      )}
+                    </Button>
                   </div>
-                )}
+                  <p className="mt-2 text-xs text-[#64748B]">
+                    Save this Tracking ID to check whether your account has been approved or needs
+                    follow-up.
+                  </p>
+                </div>
 
                 <div className="flex flex-wrap gap-3">
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={APP_ROUTES.VERIFY_EMAIL}>Open Verification Page</Link>
+                  <Button size="sm" variant="orange" asChild>
+                    <Link
+                      href={`${APP_ROUTES.TRACK_STATUS}?trackingId=${encodeURIComponent(
+                        registeredResult.trackingId
+                      )}`}
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      Track Request Status
+                    </Link>
                   </Button>
-                  <Button size="sm" asChild>
+                  <Button variant="outline" size="sm" asChild>
                     <Link href={APP_ROUTES.LOGIN}>Go to Sign In</Link>
                   </Button>
                 </div>
@@ -195,21 +255,41 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#111827]">Email Address</label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" />
-                    <Input
-                      type="email"
-                      placeholder="owner@saffronoak.com"
-                      className="pl-10"
-                      hasError={Boolean(errors.email)}
-                      {...register('email')}
-                    />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#111827]">
+                      Restaurant Name (Optional)
+                    </label>
+                    <div className="relative">
+                      <Building2 className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" />
+                      <Input
+                        placeholder="Saffron & Oak Kitchen"
+                        className="pl-10"
+                        hasError={Boolean(errors.restaurantName)}
+                        {...register('restaurantName')}
+                      />
+                    </div>
+                    {errors.restaurantName && (
+                      <p className="text-xs text-[#EF4444]">{errors.restaurantName.message}</p>
+                    )}
                   </div>
-                  {errors.email && (
-                    <p className="text-xs text-[#EF4444]">{errors.email.message}</p>
-                  )}
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#111827]">Email Address</label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" />
+                      <Input
+                        type="email"
+                        placeholder="owner@saffronoak.com"
+                        className="pl-10"
+                        hasError={Boolean(errors.email)}
+                        {...register('email')}
+                      />
+                    </div>
+                    {errors.email && (
+                      <p className="text-xs text-[#EF4444]">{errors.email.message}</p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">

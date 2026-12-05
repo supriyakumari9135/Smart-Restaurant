@@ -4,11 +4,16 @@ import { COLLECTIONS } from '../constants/collections';
 export const ACCOUNT_STATUSES = [
   'ACTIVE',
   'PENDING_VERIFICATION',
+  'REJECTED',
   'SUSPENDED',
   'DISABLED',
 ] as const;
 
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+export const ADMIN_REVIEW_STATUSES = ['UNDER_REVIEW', 'APPROVED', 'REJECTED'] as const;
+
+export type AdminReviewStatus = (typeof ADMIN_REVIEW_STATUSES)[number];
 
 export interface IUser extends Document {
   _id: mongoose.Types.ObjectId;
@@ -20,6 +25,12 @@ export interface IUser extends Document {
   avatar?: string;
   emailVerified: boolean;
   accountStatus: AccountStatus;
+  registrationTrackingId?: string;
+  restaurantNameHint?: string;
+  adminReviewStatus?: AdminReviewStatus;
+  adminReviewNote?: string;
+  reviewedAt?: Date;
+  reviewedBy?: mongoose.Types.ObjectId;
   isSuperAdmin: boolean;
   lastLoginAt?: Date;
   createdAt: Date;
@@ -72,6 +83,33 @@ const userSchema = new Schema<IUser>(
       default: 'PENDING_VERIFICATION',
       required: true,
     },
+    registrationTrackingId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    restaurantNameHint: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    adminReviewStatus: {
+      type: String,
+      enum: ADMIN_REVIEW_STATUSES,
+      default: 'APPROVED',
+    },
+    adminReviewNote: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    reviewedAt: {
+      type: Date,
+    },
+    reviewedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
     isSuperAdmin: {
       type: Boolean,
       default: false,
@@ -102,5 +140,7 @@ const userSchema = new Schema<IUser>(
 );
 
 userSchema.index({ accountStatus: 1 });
+userSchema.index({ registrationTrackingId: 1 }, { unique: true, sparse: true });
+userSchema.index({ adminReviewStatus: 1 });
 
 export const User = mongoose.model<IUser>('User', userSchema);

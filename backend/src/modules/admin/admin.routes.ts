@@ -36,6 +36,8 @@ import {
   listPlatformPayments,
   listSubscriptionPayments,
   listSubscriptions,
+  reviewOwnerRegistration,
+  reviewOwnerRegistrationSchema,
   sendIntegrationTestEmail,
   testEmailSchema,
   updateAdminOnboardingSchema,
@@ -89,6 +91,13 @@ adminRouter.patch(
   requirePermission(PERMISSIONS.ADMIN_USERS_MANAGE),
   validateRequest({ body: updateUserStatusSchema }),
   updateUserStatus
+);
+
+adminRouter.patch(
+  '/users/:id/review',
+  requirePermission(PERMISSIONS.ADMIN_USERS_MANAGE),
+  validateRequest({ body: reviewOwnerRegistrationSchema }),
+  reviewOwnerRegistration
 );
 
 adminRouter.get(

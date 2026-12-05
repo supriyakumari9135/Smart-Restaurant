@@ -1,9 +1,15 @@
 import { apiClient } from '@/lib/api-client';
 import { ApiResponse } from '@/types/api';
-import { AuthSessionPayload, AuthUser, DevEmailPreview } from '@/types/auth';
+import {
+  AuthSessionPayload,
+  AuthUser,
+  DevEmailPreview,
+  RegistrationTrackingResult,
+} from '@/types/auth';
 
 export interface RegisterPayload {
   name: string;
+  restaurantName?: string;
   email: string;
   phone: string;
   password: string;
@@ -13,6 +19,8 @@ export interface RegisterPayload {
 
 export interface RegisterResponseData {
   user: AuthUser;
+  trackingId: string;
+  reviewStatus: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
   emailDeliveryMode: 'smtp' | 'preview';
   devEmailPreview?: DevEmailPreview;
 }
@@ -22,6 +30,17 @@ export const authService = {
     const res = await apiClient.post<ApiResponse<RegisterResponseData>>(
       '/auth/register',
       payload
+    );
+    return res.data.data!;
+  },
+
+  async trackRegistrationStatus(params: {
+    trackingId?: string;
+    email?: string;
+  }): Promise<RegistrationTrackingResult> {
+    const res = await apiClient.get<ApiResponse<RegistrationTrackingResult>>(
+      '/auth/registration-status',
+      { params }
     );
     return res.data.data!;
   },

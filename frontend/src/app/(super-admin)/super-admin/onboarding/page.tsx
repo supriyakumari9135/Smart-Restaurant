@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, FileCheck2, RotateCcw } from 'lucide-react';
+import { CheckCircle2, Clock, FileCheck2, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
@@ -22,6 +22,32 @@ export default function SuperAdminOnboardingPage() {
   const restQuery = useQuery({
     queryKey: ['admin', 'restaurants', 'onboarding'],
     queryFn: () => adminService.listRestaurants({ limit: 100 }),
+  });
+
+  const pendingAccountsQuery = useQuery({
+    queryKey: ['admin', 'users', 'pending-verification'],
+    queryFn: () =>
+      adminService.listUsers({ status: 'PENDING_VERIFICATION', limit: 100 }),
+  });
+
+  const accountReviewMutation = useMutation({
+    mutationFn: ({
+      userId,
+      decision,
+      note,
+    }: {
+      userId: string;
+      decision: 'APPROVE' | 'REJECT';
+      note?: string;
+    }) => adminService.reviewUserRegistration(userId, { decision, note }),
+    onSuccess: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] }),
+      ]);
+    },
+    onError: (e) => setActionError(extractApiErrorMessage(e)),
   });
 
   const onboardingMutation = useMutation({
@@ -77,6 +103,103 @@ export default function SuperAdminOnboardingPage() {
 
         <Card>
           <CardContent className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-[#2563EB]" />
+                <h2 className="text-sm font-bold text-[#111827]">
+                  Pending Account Verification Requests
+                </h2>
+              </div>
+              <Badge
+                variant={(pendingAccountsQuery.data?.items.length ?? 0) > 0 ? 'yellow' : 'green'}
+              >
+                {pendingAccountsQuery.data?.items.length ?? 0} Under Review
+              </Badge>
+            </div>
+
+            {pendingAccountsQuery.isLoading ? (
+              <LoadingState variant="skeleton" rows={2} />
+            ) : (pendingAccountsQuery.data?.items ?? []).length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                No pending restaurant owner accounts awaiting manual approval.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {(pendingAccountsQuery.data?.items ?? []).map((applicant) => (
+                  <div
+                    key={applicant.id}
+                    className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#111827]">
+                          {applicant.restaurantNameHint || applicant.name}
+                        </span>
+                        {applicant.registrationTrackingId && (
+                          <code className="rounded bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#111827]">
+                            {applicant.registrationTrackingId}
+                          </code>
+                        )}
+                        <Badge variant="yellow">UNDER REVIEW</Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-[#64748B]">
+                        Owner: {applicant.name} · {applicant.email}
+                        {applicant.phone ? ` · ${applicant.phone}` : ''} · Applied{' '}
+                        {new Date(applicant.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="emerald"
+                        disabled={accountReviewMutation.isPending}
+                        onClick={() =>
+                          accountReviewMutation.mutate({
+                            userId: applicant.id,
+                            decision: 'APPROVE',
+                          })
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Approve Account
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="text-[#EF4444]"
+                        disabled={accountReviewMutation.isPending}
+                        onClick={() => {
+                          const reason =
+                            typeof window !== 'undefined'
+                              ? window.prompt(
+                                  'Optional rejection reason shown to the restaurant owner:',
+                                  ''
+                                )
+                              : '';
+                          if (reason === null) return;
+                          accountReviewMutation.mutate({
+                            userId: applicant.id,
+                            decision: 'REJECT',
+                            note: reason.trim() || undefined,
+                          });
+                        }}
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-4 p-5">
             <div className="flex flex-wrap gap-2">
               {(['ALL', 'INCOMPLETE', 'COMPLETED'] as const).map((tab) => (
                 <Button
@@ -119,11 +242,6 @@ export default function SuperAdminOnboardingPage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-[#111827]">{rest.name}</span>
-                        {rest.trackingId && (
-                          <Badge variant="neutral" className="font-mono">
-                            {rest.trackingId}
-                          </Badge>
-                        )}
                         <Badge
                           variant={rest.onboardingStatus === 'COMPLETED' ? 'green' : 'yellow'}
                         >

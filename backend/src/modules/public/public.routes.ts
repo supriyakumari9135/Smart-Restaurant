@@ -27,17 +27,11 @@ import {
   getPublicWifiByQr,
   listPublicServiceRequestsByQr,
   resolvePublicQrToken,
-  trackRestaurantOnboarding,
 } from './public.controller';
 
 const publicRouter = Router();
 
 publicRouter.get('/qr/:token', publicQrRateLimiter, resolvePublicQrToken);
-publicRouter.get(
-  '/onboarding/track/:trackingId',
-  publicQrRateLimiter,
-  trackRestaurantOnboarding
-);
 publicRouter.get(
   '/restaurants/:slug/qr/:qrToken',
   publicQrRateLimiter,

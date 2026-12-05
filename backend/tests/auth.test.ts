@@ -6,6 +6,7 @@ import { PasswordResetToken } from '../src/models/passwordResetToken.model';
 import { User } from '../src/models/user.model';
 import { emailService } from '../src/services/email.service';
 import { generateOpaqueToken, hashToken } from '../src/utils/crypto';
+import { hashPassword } from '../src/utils/password';
 import {
   clearTestDatabase,
   extractCookieMap,
@@ -99,7 +100,7 @@ describe('Authentication, JWT Rotation & Password Lifecycle', () => {
       password: validOwnerPayload.password,
     });
     expect(unverifiedRes.status).toBe(403);
-    expect(unverifiedRes.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+    expect(unverifiedRes.body.error.code).toBe('ACCOUNT_UNDER_REVIEW');
 
     // Verify account
     const preview = emailService.getRecentDevPreviews()[0];
@@ -273,5 +274,105 @@ describe('Authentication, JWT Rotation & Password Lifecycle', () => {
     });
     expect(expiredRes.status).toBe(400);
     expect(expiredRes.body.error.code).toBe('INVALID_RESET_TOKEN');
+  });
+
+  it('issues a tracking ID on registration, supports public status tracking, and requires admin approval before login', async () => {
+    const regRes = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        ...validOwnerPayload,
+        restaurantName: 'Royal Spice Bistro',
+      });
+    expect(regRes.status).toBe(201);
+    const trackingId = regRes.body.data.trackingId as string;
+    const ownerUserId = regRes.body.data.user.id as string;
+    expect(trackingId).toMatch(/^TRK-\d{8}-[A-Z0-9]{6}$/);
+    expect(regRes.body.data.reviewStatus).toBe('UNDER_REVIEW');
+
+    // Public status lookup by tracking ID
+    const trackUnderReview = await request(app)
+      .get('/api/v1/auth/registration-status')
+      .query({ trackingId });
+    expect(trackUnderReview.status).toBe(200);
+    expect(trackUnderReview.body.data.reviewStatus).toBe('UNDER_REVIEW');
+    expect(trackUnderReview.body.data.restaurantNameHint).toBe('Royal Spice Bistro');
+    expect(trackUnderReview.body.data.canLogin).toBe(false);
+
+    // Create Super Admin and sign in
+    const adminPasswordHash = await hashPassword('AdminStrong123!');
+    await User.create({
+      name: 'Platform Admin',
+      email: 'superadmin@smartrestaurant.test',
+      normalizedEmail: 'superadmin@smartrestaurant.test',
+      passwordHash: adminPasswordHash,
+      emailVerified: true,
+      accountStatus: 'ACTIVE',
+      isSuperAdmin: true,
+    });
+    const adminLoginRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'superadmin@smartrestaurant.test',
+      password: 'AdminStrong123!',
+    });
+    expect(adminLoginRes.status).toBe(200);
+    const adminToken = adminLoginRes.body.data.accessToken as string;
+
+    // Super Admin approves the owner registration
+    const approveRes = await request(app)
+      .patch(`/api/v1/admin/users/${ownerUserId}/review`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'APPROVE', note: 'Verified business details' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.data.accountStatus).toBe('ACTIVE');
+    expect(approveRes.body.data.adminReviewStatus).toBe('APPROVED');
+
+    // Status tracker now reflects APPROVED + canLogin: true
+    const trackApproved = await request(app)
+      .get('/api/v1/auth/registration-status')
+      .query({ trackingId });
+    expect(trackApproved.status).toBe(200);
+    expect(trackApproved.body.data.reviewStatus).toBe('APPROVED');
+    expect(trackApproved.body.data.canLogin).toBe(true);
+
+    // Owner can now sign in cleanly
+    const ownerLoginRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'aarav@saffronoak.com',
+      password: validOwnerPayload.password,
+    });
+    expect(ownerLoginRes.status).toBe(200);
+    expect(ownerLoginRes.body.data.accessToken).toBeDefined();
+
+    // Register a second restaurant and test rejection flow
+    const reg2Res = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        ...validOwnerPayload,
+        email: 'rejected@bistro.com',
+        restaurantName: 'Unverified Kitchen',
+      });
+    expect(reg2Res.status).toBe(201);
+    const rejectedUserId = reg2Res.body.data.user.id as string;
+    const rejectedTrackingId = reg2Res.body.data.trackingId as string;
+
+    const rejectRes = await request(app)
+      .patch(`/api/v1/admin/users/${rejectedUserId}/review`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'REJECT', note: 'Incomplete contact information' });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.data.accountStatus).toBe('REJECTED');
+
+    const trackRejected = await request(app)
+      .get('/api/v1/auth/registration-status')
+      .query({ trackingId: rejectedTrackingId });
+    expect(trackRejected.status).toBe(200);
+    expect(trackRejected.body.data.reviewStatus).toBe('REJECTED');
+    expect(trackRejected.body.data.reviewNote).toBe('Incomplete contact information');
+    expect(trackRejected.body.data.canLogin).toBe(false);
+
+    const rejectedLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'rejected@bistro.com',
+      password: validOwnerPayload.password,
+    });
+    expect(rejectedLogin.status).toBe(403);
+    expect(rejectedLogin.body.error.code).toBe('ACCOUNT_REJECTED');
   });
 });

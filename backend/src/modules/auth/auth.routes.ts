@@ -15,6 +15,7 @@ import {
   register,
   resendVerification,
   resetPassword,
+  trackRegistrationStatus,
   verifyEmail,
 } from './auth.controller';
 import {
@@ -24,6 +25,7 @@ import {
   registerSchema,
   resendVerificationSchema,
   resetPasswordSchema,
+  trackRegistrationStatusQuerySchema,
   verifyEmailSchema,
 } from './auth.validation';
 
@@ -67,6 +69,12 @@ authRouter.post(
 );
 
 authRouter.get('/me', authenticate, getMe);
+authRouter.get(
+  '/registration-status',
+  authRateLimiter,
+  validateRequest({ query: trackRegistrationStatusQuerySchema }),
+  trackRegistrationStatus
+);
 authRouter.get('/dev/email-previews', getDevEmailPreviews);
 
 export { authRouter };

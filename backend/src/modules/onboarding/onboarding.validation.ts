@@ -15,7 +15,6 @@ export const createOnboardingRestaurantSchema = z.object({
   tableCount: z.coerce.number().int().min(1).max(1000).optional(),
   description: z.string().trim().max(600).optional(),
   logo: z.string().trim().max(500).optional(),
-  submitForReview: z.boolean().optional(),
 });
 
 export const updateRestaurantProfileSchema = createOnboardingRestaurantSchema.partial();

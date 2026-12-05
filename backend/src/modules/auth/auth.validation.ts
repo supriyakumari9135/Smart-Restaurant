@@ -12,6 +12,7 @@ export const passwordPolicySchema = z
 export const registerSchema = z
   .object({
     name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
+    restaurantName: z.string().trim().min(2, 'Restaurant name must be at least 2 characters').max(120).optional().or(z.literal('')),
     email: z.string().trim().email('Please provide a valid email address'),
     phone: z
       .string()
@@ -70,6 +71,15 @@ export const changePasswordSchema = z
   .refine((data) => data.currentPassword !== data.newPassword, {
     path: ['newPassword'],
     message: 'New password must be different from current password',
+  });
+
+export const trackRegistrationStatusQuerySchema = z
+  .object({
+    trackingId: z.string().trim().min(3).max(60).optional(),
+    email: z.string().trim().email('Please provide a valid email address').optional(),
+  })
+  .refine((data) => Boolean(data.trackingId || data.email), {
+    message: 'Provide a Tracking ID or Email address to check status',
   });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

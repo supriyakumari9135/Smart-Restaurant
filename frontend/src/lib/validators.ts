@@ -25,6 +25,11 @@ export const loginFormSchema = z.object({
 export const registerFormSchema = z
   .object({
     name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
+    restaurantName: z
+      .string()
+      .trim()
+      .max(120, 'Restaurant name cannot exceed 120 characters')
+      .optional(),
     email: emailSchema,
     phone: z.string().trim().min(7, 'Enter a valid phone number').max(25),
     password: strongPasswordSchema,

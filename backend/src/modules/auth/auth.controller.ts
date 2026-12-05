@@ -76,10 +76,27 @@ export const register = asyncHandler(async (req: Request, res: Response): Promis
 
   res.status(HTTP_STATUS.CREATED).json({
     success: true,
-    message: 'Account registered. Please verify your email address to continue.',
+    message:
+      'Account request submitted for admin review. Save your Tracking ID to monitor approval status.',
     data: result,
   });
 });
+
+export const trackRegistrationStatus = asyncHandler(
+  async (_req: Request, res: Response): Promise<void> => {
+    const query = (res.locals.validated?.query ?? {}) as {
+      trackingId?: string;
+      email?: string;
+    };
+    const data = await authService.trackRegistrationStatus(query);
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Registration status fetched.',
+      data,
+    });
+  }
+);
 
 export const verifyEmail = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const session = await authService.verifyEmail(req.body, extractClientMeta(req));

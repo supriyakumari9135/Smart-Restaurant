@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { HTTP_STATUS } from '../../constants/httpStatus';
 import { AuditLog } from '../../models/auditLog.model';
@@ -42,6 +43,11 @@ export const updateRestaurantStatusSchema = z.object({
 export const updateUserStatusSchema = z.object({
   accountStatus: z.enum(ACCOUNT_STATUSES),
   reason: z.string().trim().max(300).optional(),
+});
+
+export const reviewOwnerRegistrationSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const getAdminDashboard = asyncHandler(
@@ -102,7 +108,6 @@ export const listAllRestaurants = asyncHandler(
         id: r._id.toString(),
         name: r.name,
         slug: r.slug,
-        trackingId: r.trackingId,
         email: r.email,
         phone: r.phone,
         restaurantType: r.restaurantType,
@@ -146,6 +151,8 @@ export const listAllUsers = asyncHandler(async (_req: Request, res: Response): P
     filter.$or = [
       { name: { $regex: query.search, $options: 'i' } },
       { email: { $regex: query.search, $options: 'i' } },
+      { registrationTrackingId: { $regex: query.search, $options: 'i' } },
+      { restaurantNameHint: { $regex: query.search, $options: 'i' } },
     ];
   }
 
@@ -246,6 +253,18 @@ export const updateUserStatus = asyncHandler(
 
     const previousStatus = user.accountStatus;
     user.accountStatus = req.body.accountStatus;
+    if (req.body.accountStatus === 'ACTIVE') {
+      user.emailVerified = true;
+      user.adminReviewStatus = 'APPROVED';
+      user.reviewedAt = new Date();
+      user.reviewedBy = new mongoose.Types.ObjectId(req.auth!.userId);
+    } else if (req.body.accountStatus === 'REJECTED') {
+      user.emailVerified = false;
+      user.adminReviewStatus = 'REJECTED';
+      user.adminReviewNote = req.body.reason ?? user.adminReviewNote;
+      user.reviewedAt = new Date();
+      user.reviewedBy = new mongoose.Types.ObjectId(req.auth!.userId);
+    }
     await user.save();
 
     if (user.accountStatus !== 'ACTIVE') {
@@ -271,6 +290,87 @@ export const updateUserStatus = asyncHandler(
     res.status(HTTP_STATUS.OK).json({
       success: true,
       message: `User account status updated to ${user.accountStatus}.`,
+      data: serializeUser(user),
+    });
+  }
+);
+
+export const reviewOwnerRegistration = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const userObjectId = assertValidObjectId(String(req.params.id), 'user ID');
+    const user = await User.findById(userObjectId);
+
+    if (!user) {
+      throw new AppError('User not found', HTTP_STATUS.NOT_FOUND, 'USER_NOT_FOUND');
+    }
+
+    if (user.isSuperAdmin) {
+      throw new AppError(
+        'Super Admin accounts cannot be reviewed through this endpoint',
+        HTTP_STATUS.FORBIDDEN,
+        'FORBIDDEN'
+      );
+    }
+
+    const { decision, note } = req.body as { decision: 'APPROVE' | 'REJECT'; note?: string };
+    const previousStatus = user.accountStatus;
+
+    if (decision === 'APPROVE') {
+      user.accountStatus = 'ACTIVE';
+      user.emailVerified = true;
+      user.adminReviewStatus = 'APPROVED';
+      user.adminReviewNote = note?.trim() || undefined;
+    } else {
+      user.accountStatus = 'REJECTED';
+      user.emailVerified = false;
+      user.adminReviewStatus = 'REJECTED';
+      user.adminReviewNote = note?.trim() || 'Registration request declined by platform admin.';
+      await RefreshSession.updateMany(
+        { userId: user._id, revokedAt: { $exists: false } },
+        { $set: { revokedAt: new Date(), revokedReason: 'REGISTRATION_REJECTED_BY_ADMIN' } }
+      );
+    }
+
+    user.reviewedAt = new Date();
+    user.reviewedBy = new mongoose.Types.ObjectId(req.auth!.userId);
+    await user.save();
+
+    await emailService.sendAccountStatusNotification({
+      to: user.email,
+      name: user.name,
+      subject:
+        decision === 'APPROVE'
+          ? 'Your Smart Restaurant OS account is approved!'
+          : 'Update on your Smart Restaurant OS registration request',
+      statusMessage:
+        decision === 'APPROVE'
+          ? `Your restaurant owner account (${user.registrationTrackingId ?? user.email}) has been verified and approved by admin. You can now sign in and set up your restaurant.`
+          : `Your registration request (${user.registrationTrackingId ?? user.email}) was rejected. ${user.adminReviewNote ?? ''}`,
+    });
+
+    await auditService.record({
+      actorUserId: req.auth!.userId,
+      action:
+        decision === 'APPROVE'
+          ? 'admin.user_registration_approved'
+          : 'admin.user_registration_rejected',
+      targetType: 'User',
+      targetId: user._id,
+      metadata: {
+        previousStatus,
+        newStatus: user.accountStatus,
+        trackingId: user.registrationTrackingId,
+        note: user.adminReviewNote,
+        ipAddress: req.ip,
+      },
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message:
+        decision === 'APPROVE'
+          ? 'Restaurant account approved and ready for login.'
+          : 'Restaurant registration request rejected.',
       data: serializeUser(user),
     });
   }

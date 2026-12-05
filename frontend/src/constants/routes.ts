@@ -6,6 +6,7 @@ export const APP_ROUTES = {
   LOGIN_STAFF: '/login/staff',
   LOGIN_SUPER_ADMIN: '/login/super-admin',
   REGISTER: '/register',
+  TRACK_STATUS: '/track-status',
   FORGOT_PASSWORD: '/forgot-password',
   RESET_PASSWORD: '/reset-password',
   VERIFY_EMAIL: '/verify-email',
