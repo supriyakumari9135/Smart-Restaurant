@@ -309,6 +309,38 @@ export default function OwnerTablesPage() {
     },
   });
 
+  const closeAllSessionsMutation = useMutation({
+    mutationFn: async () => {
+      const currentSessions = activeSessionsQuery.data ?? [];
+      if (currentSessions.length === 0) {
+        return { closed: 0, skipped: 0, total: 0 };
+      }
+      const results = await Promise.allSettled(
+        currentSessions.map((s) =>
+          tablesService.closeSession(s.tableId, s.id ?? s._id ?? '')
+        )
+      );
+      const closed = results.filter((r) => r.status === 'fulfilled').length;
+      const skipped = results.length - closed;
+      return { closed, skipped, total: currentSessions.length };
+    },
+    onSuccess: ({ closed, skipped, total }) => {
+      setFeedback({
+        type: skipped > 0 && closed === 0 ? 'error' : 'success',
+        text:
+          total === 0
+            ? 'No active dining sessions to close.'
+            : skipped > 0
+              ? `Closed ${closed} of ${total} session(s). ${skipped} skipped (active order or unpaid bill).`
+              : `Closed all ${closed} active dining session(s).`,
+      });
+      void refreshAll();
+    },
+    onError: (err) => {
+      setFeedback({ type: 'error', text: extractApiErrorMessage(err) });
+    },
+  });
+
   const tables = React.useMemo(() => tablesQuery.data?.items ?? [], [tablesQuery.data]);
   const sections = React.useMemo(() => sectionsQuery.data ?? [], [sectionsQuery.data]);
   const floors = React.useMemo(() => floorsQuery.data ?? [], [floorsQuery.data]);
@@ -338,14 +370,28 @@ export default function OwnerTablesPage() {
             actions={
               <div className="flex flex-wrap items-center gap-2.5">
                 {canManageSessions && tables.length > 0 && (
-                  <Button
-                    variant="outline"
-                    disabled={startAllSessionsMutation.isPending}
-                    onClick={() => startAllSessionsMutation.mutate()}
-                  >
-                    <Users className="h-4 w-4 text-[#2563EB]" />
-                    {startAllSessionsMutation.isPending ? 'Starting...' : 'Start All Sessions'}
-                  </Button>
+                  <>
+                    <Button
+                      variant="outline"
+                      disabled={startAllSessionsMutation.isPending}
+                      onClick={() => startAllSessionsMutation.mutate()}
+                    >
+                      <Users className="h-4 w-4 text-[#2563EB]" />
+                      {startAllSessionsMutation.isPending ? 'Starting...' : 'Start All Sessions'}
+                    </Button>
+                    {activeSessions.length > 0 && (
+                      <Button
+                        variant="outline"
+                        disabled={closeAllSessionsMutation.isPending}
+                        onClick={() => closeAllSessionsMutation.mutate()}
+                      >
+                        <XCircle className="h-4 w-4 text-[#EF4444]" />
+                        {closeAllSessionsMutation.isPending
+                          ? 'Closing...'
+                          : 'Close All Sessions'}
+                      </Button>
+                    )}
+                  </>
                 )}
                 {canUpdate && tables.length > 0 && (
                   <Button
