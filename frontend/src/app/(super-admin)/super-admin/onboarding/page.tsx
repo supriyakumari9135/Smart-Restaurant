@@ -10,14 +10,29 @@ import { PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { PERMISSIONS } from '@/constants/permissions';
 import { extractApiErrorMessage } from '@/lib/api-client';
-import { adminService } from '@/services/admin.service';
+import { AdminRestaurantItem, adminService } from '@/services/admin.service';
+import { AuthUser } from '@/types/auth';
 
 export default function SuperAdminOnboardingPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = React.useState<'ALL' | 'INCOMPLETE' | 'COMPLETED'>('ALL');
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [selectedApplicant, setSelectedApplicant] = React.useState<AuthUser | null>(null);
+  const [selectedRestaurant, setSelectedRestaurant] = React.useState<AdminRestaurantItem | null>(
+    null
+  );
+  const [reviewNote, setReviewNote] = React.useState('');
 
   const restQuery = useQuery({
     queryKey: ['admin', 'restaurants', 'onboarding'],
@@ -128,7 +143,20 @@ export default function SuperAdminOnboardingPage() {
                 {(pendingAccountsQuery.data?.items ?? []).map((applicant) => (
                   <div
                     key={applicant.id}
-                    className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setReviewNote('');
+                      setSelectedApplicant(applicant);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setReviewNote('');
+                        setSelectedApplicant(applicant);
+                      }
+                    }}
+                    className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 transition-colors hover:border-amber-300 hover:bg-amber-50/80 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -149,7 +177,10 @@ export default function SuperAdminOnboardingPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div
+                      className="flex flex-wrap gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <Button
                         type="button"
                         size="sm"
@@ -237,7 +268,16 @@ export default function SuperAdminOnboardingPage() {
                 {items.map((rest) => (
                   <div
                     key={rest.id}
-                    className="flex flex-col gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedRestaurant(rest)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedRestaurant(rest);
+                      }
+                    }}
+                    className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +305,10 @@ export default function SuperAdminOnboardingPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div
+                      className="flex flex-wrap gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {rest.onboardingStatus !== 'COMPLETED' ? (
                         <Button
                           type="button"
@@ -307,6 +350,235 @@ export default function SuperAdminOnboardingPage() {
             )}
           </CardContent>
         </Card>
+        <Dialog
+          open={Boolean(selectedApplicant)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedApplicant(null);
+          }}
+        >
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>
+                {selectedApplicant?.restaurantNameHint || selectedApplicant?.name}
+              </DialogTitle>
+              <DialogDescription>
+                Review complete applicant details before approving or rejecting access.
+              </DialogDescription>
+            </DialogHeader>
+
+            {selectedApplicant && (
+              <div className="space-y-4">
+                <div className="grid gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 text-xs sm:grid-cols-2">
+                  <div>
+                    <span className="text-[#64748B]">Tracking ID:</span>{' '}
+                    <code className="font-mono font-bold text-[#111827]">
+                      {selectedApplicant.registrationTrackingId ?? '—'}
+                    </code>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Status:</span>{' '}
+                    <Badge variant="yellow">
+                      {selectedApplicant.adminReviewStatus ?? 'UNDER_REVIEW'}
+                    </Badge>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Owner Name:</span>{' '}
+                    <span className="font-semibold text-[#111827]">{selectedApplicant.name}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Phone:</span>{' '}
+                    <span className="font-semibold text-[#111827]">
+                      {selectedApplicant.phone || '—'}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#64748B]">Email:</span>{' '}
+                    <span className="font-semibold text-[#111827]">{selectedApplicant.email}</span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#64748B]">Applied On:</span>{' '}
+                    <span className="font-medium text-[#111827]">
+                      {new Date(selectedApplicant.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[#111827]">
+                    Admin Note / Rejection Reason (Optional)
+                  </label>
+                  <Input
+                    placeholder="e.g. Verified details, or reason for rejection..."
+                    value={reviewNote}
+                    onChange={(e) => setReviewNote(e.target.value)}
+                  />
+                </div>
+
+                <DialogFooter className="gap-2 sm:gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="text-[#EF4444]"
+                    disabled={accountReviewMutation.isPending}
+                    onClick={() => {
+                      const targetId = selectedApplicant.id;
+                      accountReviewMutation.mutate(
+                        {
+                          userId: targetId,
+                          decision: 'REJECT',
+                          note: reviewNote.trim() || undefined,
+                        },
+                        { onSuccess: () => setSelectedApplicant(null) }
+                      );
+                    }}
+                  >
+                    <XCircle className="h-4 w-4" />
+                    Reject
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="emerald"
+                    disabled={accountReviewMutation.isPending}
+                    onClick={() => {
+                      const targetId = selectedApplicant.id;
+                      accountReviewMutation.mutate(
+                        {
+                          userId: targetId,
+                          decision: 'APPROVE',
+                          note: reviewNote.trim() || undefined,
+                        },
+                        { onSuccess: () => setSelectedApplicant(null) }
+                      );
+                    }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Approve Account
+                  </Button>
+                </DialogFooter>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={Boolean(selectedRestaurant)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRestaurant(null);
+          }}
+        >
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{selectedRestaurant?.name}</DialogTitle>
+              <DialogDescription>
+                Restaurant profile, owner contact, and onboarding status details.
+              </DialogDescription>
+            </DialogHeader>
+
+            {selectedRestaurant && (
+              <div className="space-y-4">
+                <div className="grid gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 text-xs sm:grid-cols-2">
+                  <div>
+                    <span className="text-[#64748B]">Slug:</span>{' '}
+                    <span className="font-semibold text-[#111827]">/{selectedRestaurant.slug}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Type:</span>{' '}
+                    <span className="font-semibold text-[#111827]">
+                      {selectedRestaurant.restaurantType}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Status:</span>{' '}
+                    <Badge variant="neutral">{selectedRestaurant.status}</Badge>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Onboarding:</span>{' '}
+                    <Badge
+                      variant={
+                        selectedRestaurant.onboardingStatus === 'COMPLETED' ? 'green' : 'yellow'
+                      }
+                    >
+                      {selectedRestaurant.onboardingStatus}
+                    </Badge>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Email:</span>{' '}
+                    <span className="font-semibold text-[#111827]">
+                      {selectedRestaurant.email}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Phone:</span>{' '}
+                    <span className="font-semibold text-[#111827]">
+                      {selectedRestaurant.phone || '—'}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#64748B]">Owner:</span>{' '}
+                    <span className="font-semibold text-[#111827]">
+                      {selectedRestaurant.owner?.name ?? '—'} (
+                      {selectedRestaurant.owner?.email ?? selectedRestaurant.email})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Plan:</span>{' '}
+                    <span className="font-semibold text-[#111827]">
+                      {selectedRestaurant.subscription?.plan ?? 'TRIAL'} (
+                      {selectedRestaurant.subscription?.status ?? 'ACTIVE'})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Registered:</span>{' '}
+                    <span className="font-medium text-[#111827]">
+                      {new Date(selectedRestaurant.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <DialogFooter>
+                  {selectedRestaurant.onboardingStatus !== 'COMPLETED' ? (
+                    <Button
+                      type="button"
+                      variant="emerald"
+                      disabled={onboardingMutation.isPending}
+                      onClick={() =>
+                        onboardingMutation.mutate(
+                          {
+                            id: selectedRestaurant.id,
+                            onboardingStatus: 'COMPLETED',
+                            restaurantStatus: 'ACTIVE',
+                          },
+                          { onSuccess: () => setSelectedRestaurant(null) }
+                        )
+                      }
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Approve &amp; Activate
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={onboardingMutation.isPending}
+                      onClick={() =>
+                        onboardingMutation.mutate(
+                          {
+                            id: selectedRestaurant.id,
+                            onboardingStatus: 'INCOMPLETE',
+                          },
+                          { onSuccess: () => setSelectedRestaurant(null) }
+                        )
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      Mark Incomplete
+                    </Button>
+                  )}
+                </DialogFooter>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </ProtectedRoute>
   );
