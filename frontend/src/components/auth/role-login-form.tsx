@@ -195,8 +195,10 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
           : null;
       const safeNext =
         rawNext &&
-        rawNext.startsWith('/') &&
-        !rawNext.startsWith('//') &&
+        /^\/(?![/\\])/.test(rawNext) &&
+        !rawNext.includes('\\') &&
+        !rawNext.includes('://') &&
+        !rawNext.toLowerCase().includes('%2f') &&
         !rawNext.startsWith('/login') &&
         !session.requiresOnboarding &&
         !session.requiresRestaurantSelection

@@ -19,11 +19,18 @@ export interface RefreshTokenPayload {
   tokenType: 'refresh';
 }
 
+const JWT_ISSUER = 'smart-restaurant-os';
+const JWT_AUDIENCE = 'smart-restaurant-os-api';
+const JWT_ALGORITHM = 'HS256' as const;
+
 export function signAccessToken(
   payload: Omit<AccessTokenPayload, 'tokenType'>,
   expiresIn: SignOptions['expiresIn'] = env.JWT_ACCESS_EXPIRES_IN as SignOptions['expiresIn']
 ): string {
   return jwt.sign({ ...payload, tokenType: 'access' }, env.JWT_ACCESS_SECRET, {
+    algorithm: JWT_ALGORITHM,
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
     expiresIn,
   });
 }
@@ -33,12 +40,19 @@ export function signRefreshToken(
   expiresIn: SignOptions['expiresIn'] = env.JWT_REFRESH_EXPIRES_IN as SignOptions['expiresIn']
 ): string {
   return jwt.sign({ ...payload, tokenType: 'refresh' }, env.JWT_REFRESH_SECRET, {
+    algorithm: JWT_ALGORITHM,
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
     expiresIn,
   });
 }
 
 export function verifyAccessToken(token: string): AccessTokenPayload {
-  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload;
+  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    algorithms: [JWT_ALGORITHM],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  }) as AccessTokenPayload;
   if (decoded.tokenType !== 'access') {
     throw new Error('Invalid access token type');
   }
@@ -46,7 +60,11 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
 }
 
 export function verifyRefreshToken(token: string): RefreshTokenPayload {
-  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET) as RefreshTokenPayload;
+  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET, {
+    algorithms: [JWT_ALGORITHM],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  }) as RefreshTokenPayload;
   if (decoded.tokenType !== 'refresh') {
     throw new Error('Invalid refresh token type');
   }

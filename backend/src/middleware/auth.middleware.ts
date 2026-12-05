@@ -70,11 +70,19 @@ export const authenticate = asyncHandler(
       );
     }
 
+    if (user.accountStatus === 'REJECTED' || user.adminReviewStatus === 'REJECTED') {
+      throw new AppError(
+        'Your account registration was declined by platform administration.',
+        HTTP_STATUS.FORBIDDEN,
+        'ACCOUNT_REJECTED'
+      );
+    }
+
     if (!user.emailVerified || user.accountStatus === 'PENDING_VERIFICATION') {
       throw new AppError(
-        'Email verification required before accessing this resource',
+        'Account approval is required before accessing this resource',
         HTTP_STATUS.FORBIDDEN,
-        'EMAIL_NOT_VERIFIED'
+        'ACCOUNT_UNDER_REVIEW'
       );
     }
 

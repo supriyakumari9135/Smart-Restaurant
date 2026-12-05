@@ -100,6 +100,51 @@ function pickLocalFoodPlaceholder(seed: string): string {
   return LOCAL_FOOD_FALLBACK_IMAGES[idx];
 }
 
+function assertSafeAssetSource(trimmed: string): void {
+  if (trimmed.startsWith('data:')) {
+    if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(trimmed)) {
+      throw new AppError(
+        'Only base64 JPEG, PNG, and WebP data URIs are permitted (SVG/scripts blocked)',
+        HTTP_STATUS.BAD_REQUEST,
+        'INVALID_IMAGE_DATA_URI'
+      );
+    }
+    return;
+  }
+
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || trimmed.includes('..')) {
+      throw new AppError('Invalid relative asset path', HTTP_STATUS.BAD_REQUEST, 'INVALID_IMAGE_URL');
+    }
+    return;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new AppError('Invalid asset URL format', HTTP_STATUS.BAD_REQUEST, 'INVALID_IMAGE_URL');
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isPrivateOrLoopback =
+    host === 'localhost' ||
+    host === '::1' ||
+    host.startsWith('127.') ||
+    host.startsWith('10.') ||
+    host.startsWith('192.168.') ||
+    host.startsWith('169.254.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+
+  if (parsed.protocol !== 'https:' || isPrivateOrLoopback) {
+    throw new AppError(
+      'External asset URLs must use public HTTPS endpoints',
+      HTTP_STATUS.BAD_REQUEST,
+      'UNSAFE_IMAGE_URL'
+    );
+  }
+}
+
 export const mediaService = {
   async uploadRestaurantAsset(params: {
     restaurantId: string;
@@ -110,6 +155,8 @@ export const mediaService = {
     if (!trimmed) {
       throw new AppError('Image payload is required', HTTP_STATUS.BAD_REQUEST, 'IMAGE_REQUIRED');
     }
+
+    assertSafeAssetSource(trimmed);
 
     if (env.CLOUDINARY.IS_CONFIGURED && !env.IS_TEST) {
       const uploaded = await cloudinary.uploader.upload(trimmed, {
