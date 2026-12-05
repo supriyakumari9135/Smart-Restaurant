@@ -58,4 +58,6 @@ const wifiSettingsSchema = new Schema<IWiFiSettings>(
   }
 );
 
+wifiSettingsSchema.index({ restaurantId: 1, isEnabled: 1 });
+
 export const WiFiSettings = mongoose.model<IWiFiSettings>('WiFiSettings', wifiSettingsSchema);

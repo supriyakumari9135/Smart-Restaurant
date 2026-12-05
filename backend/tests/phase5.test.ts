@@ -207,6 +207,7 @@ describe('Phase 5: Customer QR Ordering, Cart Pricing, Idempotency, Snapshots & 
     );
     expect(validRes.status).toBe(200);
     expect(validRes.body.data.session.isValid).toBe(true);
+    expect(validRes.body.data.session.sessionId).toBe(restA.sessionId);
     expect(validRes.body.data.session.status).toBe('ACTIVE');
     expect(validRes.body.data.ordering.canPlaceOrder).toBe(true);
 
@@ -231,6 +232,7 @@ describe('Phase 5: Customer QR Ordering, Cart Pricing, Idempotency, Snapshots & 
     );
     expect(expiredQr.status).toBe(200);
     expect(expiredQr.body.data.session.isValid).toBe(false);
+    expect(expiredQr.body.data.session.sessionId).toBeNull();
     expect(expiredQr.body.data.session.status).toBe('EXPIRED');
     expect(expiredQr.body.data.ordering.canPlaceOrder).toBe(false);
 

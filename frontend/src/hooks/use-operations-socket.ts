@@ -82,19 +82,36 @@ export function useOperationsSocket(options?: {
       ]);
     };
 
-    socket.on('connect', () => {
+    let hasConnectedOnce = false;
+    const handleConnect = () => {
       setConnected(true);
-    });
+      if (hasConnectedOnce) {
+        void invalidateOperationalQueries('reconnect');
+      }
+      hasConnectedOnce = true;
+    };
 
-    socket.on('disconnect', () => {
+    const handleDisconnect = () => {
       setConnected(false);
-    });
+    };
+
+    const eventHandler = () => {
+      void invalidateOperationalQueries('event');
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
 
     for (const eventName of OPERATIONS_EVENTS) {
-      socket.on(eventName, () => invalidateOperationalQueries(eventName));
+      socket.on(eventName, eventHandler);
     }
 
     return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      for (const eventName of OPERATIONS_EVENTS) {
+        socket.off(eventName, eventHandler);
+      }
       setConnected(false);
       socket.disconnect();
     };

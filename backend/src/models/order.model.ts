@@ -347,6 +347,7 @@ const orderSchema = new Schema<IOrder>(
 );
 
 orderSchema.index({ restaurantId: 1, createdAt: -1 });
+orderSchema.index({ restaurantId: 1, createdAt: -1, status: 1 });
 orderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 });
 orderSchema.index({ tableSessionId: 1, createdAt: -1 });
 orderSchema.index({ restaurantId: 1, orderNumber: 1 }, { unique: true });

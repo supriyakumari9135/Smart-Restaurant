@@ -11,6 +11,7 @@ import { ServiceRequest } from '../../models/serviceRequest.model';
 import { Table } from '../../models/table.model';
 import { TableSession } from '../../models/tableSession.model';
 import { WiFiSettings } from '../../models/wifiSettings.model';
+import { menuCacheService } from '../../services/menuCache.service';
 
 export type AnalyticsRange = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 
@@ -53,6 +54,24 @@ function escapeCsvCell(value: unknown): string {
 
 export const analyticsService = {
   async getOverview(params: {
+    restaurantId: string;
+    range: AnalyticsRange;
+    startDate?: string;
+    endDate?: string;
+  }) {
+    const cacheKey = `analytics_overview:${params.restaurantId}:${params.range}:${params.startDate ?? ''}:${params.endDate ?? ''}`;
+    const cached =
+      menuCacheService.get<Awaited<ReturnType<typeof analyticsService.computeOverview>>>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const result = await analyticsService.computeOverview(params);
+    menuCacheService.set(params.restaurantId, cacheKey, result, 15_000);
+    return result;
+  },
+
+  async computeOverview(params: {
     restaurantId: string;
     range: AnalyticsRange;
     startDate?: string;
@@ -281,7 +300,7 @@ export const analyticsService = {
     ];
     const completedChecklistCount = checklistSteps.filter((s) => s.completed).length;
 
-    return {
+    const result = {
       range: params.range,
       period: { start, end },
       currency: settings?.general?.currency === 'USD' || !settings?.general?.currency ? 'INR' : settings.general.currency,
@@ -327,6 +346,8 @@ export const analyticsService = {
         percentage: Math.round((completedChecklistCount / checklistSteps.length) * 100),
       },
     };
+
+    return result;
   },
 
   async exportCsvReport(params: {

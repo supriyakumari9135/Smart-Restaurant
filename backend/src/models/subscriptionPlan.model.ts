@@ -92,6 +92,8 @@ const subscriptionPlanSchema = new Schema<ISubscriptionPlan>(
   }
 );
 
+subscriptionPlanSchema.index({ isActive: 1, amount: 1 });
+
 export const SubscriptionPlan = mongoose.model<ISubscriptionPlan>(
   'SubscriptionPlan',
   subscriptionPlanSchema

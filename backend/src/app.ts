@@ -8,6 +8,11 @@ import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import { apiRateLimiter } from './middleware/rateLimiter';
 import { requestLogger } from './middleware/requestLogger';
+import {
+  jsonCompressionMiddleware,
+  requestContextMiddleware,
+  sanitizeInputMiddleware,
+} from './middleware/securityHardening';
 import { registerApiModules } from './modules';
 
 export function createApp(): Application {
@@ -16,6 +21,7 @@ export function createApp(): Application {
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors(corsOptions));
+  app.use(requestContextMiddleware);
   app.use(cookieParser(env.COOKIE_SECRET));
   app.use(
     express.json({
@@ -26,6 +32,8 @@ export function createApp(): Application {
     })
   );
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  app.use(sanitizeInputMiddleware);
+  app.use(jsonCompressionMiddleware);
   app.use(requestLogger);
   app.use('/api', apiRateLimiter);
 

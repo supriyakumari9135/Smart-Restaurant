@@ -10,6 +10,7 @@ import { Table } from '../../models/table.model';
 import { TableActivityLog } from '../../models/tableActivityLog.model';
 import { TableSession } from '../../models/tableSession.model';
 import { auditService } from '../../services/audit.service';
+import { menuCacheService } from '../../services/menuCache.service';
 import { realtimeService } from '../../services/realtime.service';
 import { AppError } from '../../utils/AppError';
 import {
@@ -289,18 +290,22 @@ export const ordersService = {
       .lean();
 
     let validSession: (typeof activeSessions)[number] | null = null;
-    let foundExpiredSession = false;
+    const expiredSessionIds: mongoose.Types.ObjectId[] = [];
 
     for (const candidate of activeSessions) {
       if (candidate.expiresAt <= now) {
-        foundExpiredSession = true;
-        await TableSession.updateOne(
-          { _id: candidate._id, status: 'ACTIVE' },
-          { $set: { status: 'EXPIRED' } }
-        );
+        expiredSessionIds.push(candidate._id);
       } else if (!validSession) {
         validSession = candidate;
       }
+    }
+
+    const foundExpiredSession = expiredSessionIds.length > 0;
+    if (foundExpiredSession) {
+      await TableSession.updateMany(
+        { _id: { $in: expiredSessionIds }, status: 'ACTIVE' },
+        { $set: { status: 'EXPIRED' } }
+      );
     }
 
     const publicAvailability = toPublicAvailability(menuState.availability);
@@ -351,6 +356,7 @@ export const ordersService = {
         qrVersion: table.qrVersion,
       },
       session: {
+        sessionId: validSession?._id.toString() ?? null,
         isValid: Boolean(validSession),
         status: sessionState,
         guestCount: validSession?.guestCount ?? null,
@@ -677,6 +683,7 @@ export const ordersService = {
       SOCKET_EVENTS.ORDER_CREATED_CONTRACT,
       { order: serializeStaffOrder(createdOrder) }
     );
+    menuCacheService.invalidateRestaurant(restaurant._id.toString());
     realtimeService.emitToRestaurant(
       restaurant._id.toString(),
       SOCKET_EVENTS.TABLE_STATUS,
@@ -946,6 +953,8 @@ export const ordersService = {
         { order: safeOrder }
       );
     }
+
+    menuCacheService.invalidateRestaurant(restIdStr);
 
     return staffOrder;
   },

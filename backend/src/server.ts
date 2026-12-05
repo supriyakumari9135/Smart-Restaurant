@@ -62,6 +62,9 @@ async function bootstrap(): Promise<void> {
 
   const app = createApp();
   httpServer = http.createServer(app);
+  httpServer.requestTimeout = 30_000;
+  httpServer.headersTimeout = 35_000;
+  httpServer.keepAliveTimeout = 65_000;
 
   // Initialize Socket.IO foundation on the shared HTTP server
   initializeSocketServer(httpServer);

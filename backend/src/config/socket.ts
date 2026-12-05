@@ -14,6 +14,9 @@ export function initializeSocketServer(httpServer: HttpServer): SocketIOServer {
       credentials: true,
     },
     transports: ['websocket', 'polling'],
+    pingTimeout: 20_000,
+    pingInterval: 25_000,
+    maxHttpBufferSize: 1e6,
   });
 
   registerSocketHandlers(ioInstance);

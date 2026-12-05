@@ -76,6 +76,7 @@ export default function CustomerQrOrderingPage() {
   const removeItem = useCustomerCartStore((state) => state.removeItem);
   const setCheckoutDraft = useCustomerCartStore((state) => state.setCheckoutDraft);
   const clearCart = useCustomerCartStore((state) => state.clearCart);
+  const syncSession = useCustomerCartStore((state) => state.syncSession);
 
   const qrQuery = useQuery({
     queryKey: ['public-qr-ordering-context', restaurantSlug, qrToken],
@@ -83,6 +84,15 @@ export default function CustomerQrOrderingPage() {
     enabled: Boolean(restaurantSlug && qrToken),
     retry: false,
   });
+
+  React.useEffect(() => {
+    if (!qrQuery.data?.session) return;
+    syncSession(
+      contextKey,
+      qrQuery.data.session.sessionId ?? null,
+      qrQuery.data.session.isValid
+    );
+  }, [contextKey, qrQuery.data?.session, syncSession]);
 
   const menuQuery = useQuery({
     queryKey: ['public-customer-menu', restaurantSlug],

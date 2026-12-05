@@ -37,6 +37,7 @@ export interface PublicQrOrderingContext {
     qrVersion: number;
   };
   session: {
+    sessionId?: string | null;
     isValid: boolean;
     status: TableSessionCheckStatus;
     guestCount: number | null;

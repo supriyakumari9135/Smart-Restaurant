@@ -84,8 +84,9 @@ const tableSessionSchema = new Schema<ITableSession>(
   }
 );
 
-tableSessionSchema.index({ restaurantId: 1, tableId: 1, status: 1 });
+tableSessionSchema.index({ restaurantId: 1, tableId: 1, status: 1, openedAt: -1 });
 tableSessionSchema.index({ restaurantId: 1, status: 1, openedAt: -1 });
+tableSessionSchema.index({ status: 1, expiresAt: 1 });
 
 export const TableSession = mongoose.model<ITableSession>(
   'TableSession',

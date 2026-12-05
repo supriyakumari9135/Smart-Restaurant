@@ -54,6 +54,7 @@ export interface AddCartItemInput {
 }
 
 interface ScopedCartData {
+  sessionId?: string | null;
   items: CustomerCartEntry[];
   customerName: string;
   customerPhone: string;
@@ -63,6 +64,7 @@ interface ScopedCartData {
 }
 
 const EMPTY_SCOPED_CART: ScopedCartData = {
+  sessionId: null,
   items: [],
   customerName: '',
   customerPhone: '',
@@ -71,6 +73,7 @@ const EMPTY_SCOPED_CART: ScopedCartData = {
 
 interface CustomerCartStoreState {
   cartsByContext: Record<string, ScopedCartData>;
+  syncSession: (contextKey: string, sessionId: string | null, isValid: boolean) => void;
   addItem: (contextKey: string, input: AddCartItemInput) => void;
   updateEntry: (contextKey: string, previousCartKey: string, input: AddCartItemInput) => void;
   incrementItem: (contextKey: string, cartKey: string) => void;
@@ -92,6 +95,47 @@ export const useCustomerCartStore = create<CustomerCartStoreState>()(
   persist(
     (set) => ({
       cartsByContext: {},
+
+      syncSession: (contextKey, sessionId, isValid) =>
+        set((state) => {
+          const current = state.cartsByContext[contextKey];
+          if (!isValid || !sessionId) {
+            if (!current || (current.items.length === 0 && !current.lastOrderAccessToken && !current.sessionId)) {
+              return state;
+            }
+            return {
+              cartsByContext: {
+                ...state.cartsByContext,
+                [contextKey]: { ...EMPTY_SCOPED_CART, sessionId: null },
+              },
+            };
+          }
+
+          if (current?.sessionId === sessionId) {
+            return state;
+          }
+
+          // Fresh session started on same permanent QR -> reset any previous guest's cart & order token
+          if (current?.sessionId && current.sessionId !== sessionId) {
+            return {
+              cartsByContext: {
+                ...state.cartsByContext,
+                [contextKey]: { ...EMPTY_SCOPED_CART, sessionId },
+              },
+            };
+          }
+
+          // First time associating an active sessionId with current pre-existing draft
+          return {
+            cartsByContext: {
+              ...state.cartsByContext,
+              [contextKey]: {
+                ...(current ?? EMPTY_SCOPED_CART),
+                sessionId,
+              },
+            },
+          };
+        }),
 
       addItem: (contextKey, input) =>
         set((state) => {
