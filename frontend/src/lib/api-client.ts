@@ -5,8 +5,9 @@ import { AuthSessionPayload } from '@/types/auth';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1';
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.trim() || DEFAULT_API_BASE_URL;
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL?.trim() || DEFAULT_API_BASE_URL
+).replace(/\/+$/, '');
 
 export class ApiClientError extends Error {
   public readonly statusCode: number;
