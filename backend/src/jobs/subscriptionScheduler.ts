@@ -13,9 +13,19 @@ async function executeSweep(): Promise<void> {
   }
   jobRunning = true;
   try {
-    const summary = await subscriptionService.runLifecycleAndReminderJob(new Date());
-    if (summary.expiredCount > 0 || summary.remindersSent > 0) {
-      logger.info('Subscription lifecycle sweep completed', summary);
+    const [summary, reconcileSummary] = await Promise.all([
+      subscriptionService.runLifecycleAndReminderJob(new Date()),
+      subscriptionService.reconcilePendingSubscriptionPayments({ limit: 25 }),
+    ]);
+    if (
+      summary.expiredCount > 0 ||
+      summary.remindersSent > 0 ||
+      reconcileSummary.reconciled > 0
+    ) {
+      logger.info('Subscription lifecycle sweep completed', {
+        ...summary,
+        reconciledPayments: reconcileSummary.reconciled,
+      });
     }
   } catch (error) {
     logger.error('Subscription lifecycle sweep failed', {

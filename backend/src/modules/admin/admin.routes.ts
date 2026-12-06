@@ -36,6 +36,7 @@ import {
   listPlatformPayments,
   listSubscriptionPayments,
   listSubscriptions,
+  reconcileSubscriptionPaymentsAdmin,
   reviewOwnerRegistration,
   reviewOwnerRegistrationSchema,
   sendIntegrationTestEmail,
@@ -143,6 +144,12 @@ adminRouter.get(
   '/subscription-payments',
   requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_READ),
   listSubscriptionPayments
+);
+
+adminRouter.post(
+  '/subscription-payments/reconcile',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  reconcileSubscriptionPaymentsAdmin
 );
 
 adminRouter.post(

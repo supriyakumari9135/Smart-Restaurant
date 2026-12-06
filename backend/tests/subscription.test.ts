@@ -32,6 +32,9 @@ describe('Subscription Management, Automation, Notifications & Access Control', 
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
   });
 
   afterAll(async () => {
@@ -478,5 +481,247 @@ describe('Subscription Management, Automation, Notifications & Access Control', 
     expect(postCancelOrder.status).toBe(403);
     expect(postCancelOrder.body.error.code).toBe('SUBSCRIPTION_EXPIRED');
     expect(String(postCancelOrder.body.message ?? '').toLowerCase()).toContain('cancelled');
+  });
+
+  it('supports canonical /subscriptions/checkout, real HMAC /payments/verify & /payments/webhook, cross-tenant blocking, early renewal, reconciliation, and analytics', async () => {
+    const restA = await registerAndOnboardRestaurant('rzpa@test.com', 'Razorpay Diner A');
+    const restB = await registerAndOnboardRestaurant('rzpb@test.com', 'Razorpay Diner B');
+
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_unit_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_unit_secret_123456';
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'rzp_test_wh_secret_123456';
+
+    // Cashfree is strictly inactive
+    const cashfreeRes = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({ planCode: 'MONTHLY', provider: 'CASHFREE' });
+    expect(cashfreeRes.status).toBe(400);
+    expect(cashfreeRes.body.error.code).toBe('PAYMENT_PROVIDER_INACTIVE');
+
+    // Mock Razorpay SDK order & payment lookup responses while exercising REAL HMAC crypto verification
+    vi.spyOn(paymentProviderService, 'createGatewayOrder')
+      .mockResolvedValueOnce({
+        provider: 'RAZORPAY',
+        providerOrderId: 'order_rzp_month_1',
+        keyIdOrAppId: 'rzp_test_unit_key',
+        amountMinor: 29900,
+        currency: 'INR',
+      })
+      .mockResolvedValueOnce({
+        provider: 'RAZORPAY',
+        providerOrderId: 'order_rzp_renew_2',
+        keyIdOrAppId: 'rzp_test_unit_key',
+        amountMinor: 119400,
+        currency: 'INR',
+      })
+      .mockResolvedValueOnce({
+        provider: 'RAZORPAY',
+        providerOrderId: 'order_rzp_reconcile_3',
+        keyIdOrAppId: 'rzp_test_unit_key',
+        amountMinor: 29900,
+        currency: 'INR',
+      });
+
+    vi.spyOn(paymentProviderService, 'fetchGatewayPayment').mockResolvedValue({
+      id: 'pay_rzp_month_1',
+      order_id: 'order_rzp_month_1',
+      amount: 29900,
+      currency: 'INR',
+      status: 'captured',
+      captured: true,
+    });
+
+    // TEST 1: Monthly ₹299 checkout
+    const monthCheckout = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({ planCode: 'MONTHLY', provider: 'RAZORPAY' });
+    expect(monthCheckout.status).toBe(201);
+    expect(monthCheckout.body.data.payment.amount).toBe(299);
+    expect(monthCheckout.body.data.payment.amountPaise).toBe(29900);
+    expect(monthCheckout.body.data.payment.internalPaymentReference).toMatch(/^SRO-SUB-/);
+    expect(monthCheckout.body.data.gatewayOrder.keyIdOrAppId).toBe('rzp_test_unit_key');
+
+    const validSig1 = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update('order_rzp_month_1|pay_rzp_month_1')
+      .digest('hex');
+
+    // TEST 12: Cross-tenant verification must be blocked without leaking cross-tenant order existence
+    const crossTenantVerify = await request(app)
+      .post('/api/v1/payments/verify')
+      .set('Authorization', `Bearer ${restB.accessToken}`)
+      .send({
+        providerOrderId: 'order_rzp_month_1',
+        providerPaymentId: 'pay_rzp_month_1',
+        providerSignature: validSig1,
+      });
+    expect(crossTenantVerify.status).toBe(404);
+    expect(crossTenantVerify.body.error.code).toBe('PAYMENT_NOT_FOUND');
+
+    // TEST 7 & 9: Frontend callback succeeds, duplicate callback does NOT double-extend
+    const verify1 = await request(app)
+      .post('/api/v1/payments/verify')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({
+        providerOrderId: 'order_rzp_month_1',
+        providerPaymentId: 'pay_rzp_month_1',
+        providerSignature: validSig1,
+      });
+    expect(verify1.status).toBe(200);
+    expect(verify1.body.data.deduplicated).toBe(false);
+
+    const subAfterFirstPay = await Subscription.findOne({ restaurantId: restA.restaurantId }).lean();
+    expect(subAfterFirstPay?.status).toBe('ACTIVE');
+    expect(subAfterFirstPay?.lastPaymentAmount).toBe(299);
+    expect(subAfterFirstPay?.renewalHistory?.length).toBe(1);
+    const firstExpiryMs = new Date(subAfterFirstPay!.expiryDate!).getTime();
+
+    const duplicateVerify = await request(app)
+      .post('/api/v1/payments/verify')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({
+        providerOrderId: 'order_rzp_month_1',
+        providerPaymentId: 'pay_rzp_month_1',
+        providerSignature: validSig1,
+      });
+    expect(duplicateVerify.status).toBe(200);
+    expect(duplicateVerify.body.data.deduplicated).toBe(true);
+    const subAfterDup = await Subscription.findOne({ restaurantId: restA.restaurantId }).lean();
+    expect(new Date(subAfterDup!.expiryDate!).getTime()).toBe(firstExpiryMs);
+
+    // Webhook arriving AFTER frontend verify for same payment must also deduplicate
+    const whDupPayload = JSON.stringify({
+      event: 'order.paid',
+      payload: {
+        order: { entity: { id: 'order_rzp_month_1', amount: 29900, currency: 'INR' } },
+        payment: {
+          entity: { id: 'pay_rzp_month_1', order_id: 'order_rzp_month_1', amount: 29900, currency: 'INR' },
+        },
+      },
+    });
+    const whDupSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
+      .update(whDupPayload)
+      .digest('hex');
+
+    const whAfterVerify = await request(app)
+      .post('/api/v1/payments/webhook')
+      .set('x-razorpay-signature', whDupSig)
+      .set('x-razorpay-event-id', 'evt_rzp_dup_check_1')
+      .set('Content-Type', 'application/json')
+      .send(whDupPayload);
+    expect(whAfterVerify.status).toBe(200);
+    expect(whAfterVerify.body.data.deduplicated).toBe(true);
+
+    // TEST 8 & 10: Early renewal (6-Month ₹1,194) via webhook BEFORE callback preserves existing expiry time
+    const earlyCheckout = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({ planCode: 'SIX_MONTHS', provider: 'RAZORPAY' });
+    expect(earlyCheckout.status).toBe(201);
+
+    const whEarlyPayload = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: { id: 'pay_rzp_renew_2', order_id: 'order_rzp_renew_2', amount: 119400, currency: 'INR' },
+        },
+      },
+    });
+    const whEarlySig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
+      .update(whEarlyPayload)
+      .digest('hex');
+
+    const whEarly1 = await request(app)
+      .post('/api/v1/payments/webhook')
+      .set('x-razorpay-signature', whEarlySig)
+      .set('x-razorpay-event-id', 'evt_rzp_early_2')
+      .set('Content-Type', 'application/json')
+      .send(whEarlyPayload);
+    expect(whEarly1.status).toBe(200);
+    expect(whEarly1.body.data.deduplicated).toBe(false);
+
+    // Duplicate same webhook event ID rejected atomically via WebhookEvent unique index
+    const whEarlyDup = await request(app)
+      .post('/api/v1/payments/webhook')
+      .set('x-razorpay-signature', whEarlySig)
+      .set('x-razorpay-event-id', 'evt_rzp_early_2')
+      .set('Content-Type', 'application/json')
+      .send(whEarlyPayload);
+    expect(whEarlyDup.status).toBe(200);
+    expect(whEarlyDup.body.data.deduplicated).toBe(true);
+
+    const subAfterEarly = await Subscription.findOne({ restaurantId: restA.restaurantId }).lean();
+    expect(subAfterEarly?.planCode).toBe('SIX_MONTHS');
+    expect(subAfterEarly?.renewalHistory?.length).toBe(2);
+    // Extended from firstExpiryMs (+6 calendar months), NOT from now
+    const expectedExtendedMs = subscriptionService
+      .calculateExpiryDate(new Date(firstExpiryMs), { planCode: 'SIX_MONTHS' })
+      .getTime();
+    expect(new Date(subAfterEarly!.expiryDate!).getTime()).toBe(expectedExtendedMs);
+
+    // Callback arriving AFTER webhook returns deduplicated cleanly
+    const validSig2 = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update('order_rzp_renew_2|pay_rzp_renew_2')
+      .digest('hex');
+    const verifyAfterWebhook = await request(app)
+      .post('/api/v1/payments/verify')
+      .set('Authorization', `Bearer ${restA.accessToken}`)
+      .send({
+        providerOrderId: 'order_rzp_renew_2',
+        providerPaymentId: 'pay_rzp_renew_2',
+        providerSignature: validSig2,
+      });
+    expect(verifyAfterWebhook.status).toBe(200);
+    expect(verifyAfterWebhook.body.data.deduplicated).toBe(true);
+
+    // TEST 13: Pending payment reconciliation activates Restaurant B's pending checkout
+    await subscriptionService.expireSubscription(restB.restaurantId, 'Expired before reconcile test');
+    const pendingCheckout = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', `Bearer ${restB.accessToken}`)
+      .send({ planCode: 'MONTHLY', provider: 'RAZORPAY' });
+    expect(pendingCheckout.status).toBe(201);
+
+    vi.spyOn(paymentProviderService, 'fetchGatewayOrderPayments').mockResolvedValueOnce([
+      {
+        id: 'pay_rzp_reconcile_3',
+        order_id: 'order_rzp_reconcile_3',
+        amount: 29900,
+        currency: 'INR',
+        status: 'captured',
+        captured: true,
+      },
+    ]);
+
+    const reconcileRes = await request(app)
+      .post('/api/v1/subscriptions/reconcile')
+      .set('Authorization', `Bearer ${restB.accessToken}`);
+    expect(reconcileRes.status).toBe(200);
+    expect(reconcileRes.body.data.reconciled).toBe(1);
+
+    const restBSub = await Subscription.findOne({ restaurantId: restB.restaurantId }).lean();
+    expect(restBSub?.status).toBe('ACTIVE');
+
+    // Notifications must NOT contain duplicate SUBSCRIPTION_ACTIVATED entries for any single payment
+    const notifCount = await Notification.countDocuments({
+      restaurantId: restA.restaurantId,
+      type: 'SUBSCRIPTION_ACTIVATED',
+    });
+    expect(notifCount).toBe(2); // 1 for Monthly + 1 for Early 6-Month renewal
+
+    // Super Admin payment analytics accurately separates monthly vs 6-month collected INR
+    const adminLedger = await subscriptionService.listAdminSubscriptionPayments({
+      page: 1,
+      limit: 50,
+    });
+    expect(adminLedger.analytics.monthlyRevenueInr).toBe(598); // 2 x ₹299
+    expect(adminLedger.analytics.sixMonthRevenueInr).toBe(1194);
+    expect(adminLedger.analytics.totalCollectedInr).toBe(1792);
+    expect(adminLedger.analytics.activePaidSubscriptionsCount).toBe(2);
   });
 });

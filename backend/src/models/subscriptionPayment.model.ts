@@ -8,10 +8,14 @@ export type SubscriptionPaymentProvider = (typeof SUBSCRIPTION_PAYMENT_PROVIDERS
 export const SUBSCRIPTION_PAYMENT_STATUSES = ['PENDING', 'PAID', 'FAILED', 'REFUNDED'] as const;
 export type SubscriptionPaymentStatus = (typeof SUBSCRIPTION_PAYMENT_STATUSES)[number];
 
+export const VERIFICATION_STATUSES = ['UNVERIFIED', 'VERIFIED', 'FAILED', 'RECONCILED'] as const;
+export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+
 export interface ISubscriptionPayment extends Document {
   _id: mongoose.Types.ObjectId;
   restaurantId: mongoose.Types.ObjectId;
   subscriptionId?: mongoose.Types.ObjectId;
+  internalPaymentReference?: string;
   planCode: ActivePaidPlanCode;
   planName: string;
   billingDurationMonths: number;
@@ -23,10 +27,13 @@ export interface ISubscriptionPayment extends Document {
   providerPaymentId?: string;
   providerSignature?: string;
   status: SubscriptionPaymentStatus;
+  verificationStatus: VerificationStatus;
   idempotencyKey: string;
   processedWebhookEventIds: string[];
   failureReason?: string;
   paidAt?: Date;
+  lastReconciledAt?: Date;
+  reconciliationAttempts: number;
   createdBy?: mongoose.Types.ObjectId;
   notes?: string;
   createdAt: Date;
@@ -37,6 +44,7 @@ const subscriptionPaymentSchema = new Schema<ISubscriptionPayment>(
   {
     restaurantId: { type: Schema.Types.ObjectId, ref: 'Restaurant', required: true },
     subscriptionId: { type: Schema.Types.ObjectId, ref: 'Subscription' },
+    internalPaymentReference: { type: String, trim: true, maxlength: 80 },
     planCode: { type: String, enum: ['MONTHLY', 'SIX_MONTHS'], required: true },
     planName: { type: String, required: true, trim: true, maxlength: 100 },
     billingDurationMonths: { type: Number, required: true, min: 1 },
@@ -57,10 +65,18 @@ const subscriptionPaymentSchema = new Schema<ISubscriptionPayment>(
       default: 'PENDING',
       required: true,
     },
+    verificationStatus: {
+      type: String,
+      enum: VERIFICATION_STATUSES,
+      default: 'UNVERIFIED',
+      required: true,
+    },
     idempotencyKey: { type: String, required: true, trim: true, maxlength: 128 },
     processedWebhookEventIds: { type: [String], default: [] },
     failureReason: { type: String, trim: true, maxlength: 300 },
     paidAt: { type: Date },
+    lastReconciledAt: { type: Date },
+    reconciliationAttempts: { type: Number, default: 0, min: 0 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String, trim: true, maxlength: 300 },
   },
@@ -78,7 +94,10 @@ const subscriptionPaymentSchema = new Schema<ISubscriptionPayment>(
 
 subscriptionPaymentSchema.index({ restaurantId: 1, createdAt: -1 });
 subscriptionPaymentSchema.index({ restaurantId: 1, idempotencyKey: 1 }, { unique: true });
-subscriptionPaymentSchema.index({ providerOrderId: 1 }, { sparse: true });
+subscriptionPaymentSchema.index({ internalPaymentReference: 1 }, { unique: true, sparse: true });
+subscriptionPaymentSchema.index({ providerOrderId: 1 }, { unique: true, sparse: true });
+subscriptionPaymentSchema.index({ providerPaymentId: 1 }, { unique: true, sparse: true });
+subscriptionPaymentSchema.index({ status: 1, createdAt: -1 });
 
 export const SubscriptionPayment = mongoose.model<ISubscriptionPayment>(
   'SubscriptionPayment',

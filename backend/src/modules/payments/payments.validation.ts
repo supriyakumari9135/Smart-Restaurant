@@ -8,12 +8,26 @@ export const createPaymentIntentSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(120),
 });
 
-export const verifyPaymentSchema = z.object({
-  paymentId: z.string().trim().min(1, 'paymentId is required'),
-  providerOrderId: z.string().trim().min(1, 'providerOrderId is required'),
-  providerPaymentId: z.string().trim().min(1, 'providerPaymentId is required'),
-  providerSignature: z.string().trim().min(16, 'providerSignature is required'),
-});
+export const verifyPaymentSchema = z
+  .object({
+    paymentId: z.string().trim().min(1).optional(),
+    provider: z.enum(['RAZORPAY', 'CASHFREE']).default('RAZORPAY'),
+    providerOrderId: z.string().trim().min(1).optional(),
+    providerPaymentId: z.string().trim().min(1).optional(),
+    providerSignature: z.string().trim().min(16).optional(),
+    razorpay_order_id: z.string().trim().min(1).optional(),
+    razorpay_payment_id: z.string().trim().min(1).optional(),
+    razorpay_signature: z.string().trim().min(16).optional(),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.providerOrderId || data.razorpay_order_id) &&
+      Boolean(data.providerPaymentId || data.razorpay_payment_id) &&
+      Boolean(data.providerSignature || data.razorpay_signature),
+    {
+      message: 'orderId, paymentId, and signature are required',
+    }
+  );
 
 export const listPaymentsQuerySchema = z.object({
   provider: z.enum(PAYMENT_PROVIDERS).optional(),

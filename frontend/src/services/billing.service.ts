@@ -119,6 +119,22 @@ export const billingService = {
           trialRemainingDays: number;
           daysRemaining: number;
           paymentReference?: string | null;
+          lastPaymentAmount?: number | null;
+          lastPaymentDate?: string | null;
+          renewalHistory?: {
+            internalPaymentReference?: string | null;
+            provider?: string | null;
+            providerOrderId?: string | null;
+            providerPaymentId?: string | null;
+            planCode: string;
+            planName: string;
+            amount: number;
+            currency: string;
+            startDate: string;
+            expiryDate: string;
+            activatedAt: string;
+            source: string;
+          }[];
           autoRenew: boolean;
           notes?: string | null;
         };
@@ -150,6 +166,7 @@ export const billingService = {
         bannerMessage: string | null;
         paymentHistory: {
           id: string;
+          internalPaymentReference?: string | null;
           planCode: string;
           planName: string;
           billingDurationMonths: number;
@@ -159,7 +176,10 @@ export const billingService = {
           provider: string;
           providerOrderId?: string | null;
           providerPaymentId?: string | null;
+          razorpayOrderId?: string | null;
+          razorpayPaymentId?: string | null;
           status: string;
+          verificationStatus?: string;
           failureReason?: string | null;
           paidAt?: string | null;
           createdAt: string;
@@ -172,12 +192,18 @@ export const billingService = {
 
   async createSubscriptionCheckout(payload: {
     planCode: 'MONTHLY' | 'SIX_MONTHS';
-    provider: OnlineGatewayProvider;
+    provider?: OnlineGatewayProvider;
     idempotencyKey?: string;
   }) {
     const res = await apiClient.post<
       ApiResponse<{
-        payment: { id: string; providerOrderId?: string | null; amount: number; currency: string };
+        payment: {
+          id: string;
+          internalPaymentReference?: string | null;
+          providerOrderId?: string | null;
+          amount: number;
+          currency: string;
+        };
         gatewayOrder: {
           provider: OnlineGatewayProvider;
           providerOrderId: string;
@@ -187,20 +213,33 @@ export const billingService = {
           currency: string;
         };
       }>
-    >('/billing/subscription/checkout', payload);
+    >('/subscriptions/checkout', {
+      planCode: payload.planCode,
+      provider: payload.provider ?? 'RAZORPAY',
+      idempotencyKey: payload.idempotencyKey,
+    });
     return res.data.data!;
   },
 
   async verifySubscriptionCheckout(payload: {
-    provider: OnlineGatewayProvider;
+    provider?: OnlineGatewayProvider;
     providerOrderId: string;
     providerPaymentId: string;
     providerSignature: string;
   }) {
-    const res = await apiClient.post<ApiResponse<unknown>>(
-      '/billing/subscription/verify',
-      payload
-    );
+    const res = await apiClient.post<ApiResponse<unknown>>('/payments/verify', {
+      provider: payload.provider ?? 'RAZORPAY',
+      providerOrderId: payload.providerOrderId,
+      providerPaymentId: payload.providerPaymentId,
+      providerSignature: payload.providerSignature,
+    });
+    return res.data.data!;
+  },
+
+  async reconcileSubscriptionPayments() {
+    const res = await apiClient.post<
+      ApiResponse<{ checked: number; reconciled: number; failed: number; skippedUnconfigured?: boolean }>
+    >('/subscriptions/reconcile');
     return res.data.data!;
   },
 

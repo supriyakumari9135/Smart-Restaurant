@@ -403,6 +403,81 @@ export default function OwnerDashboardPage() {
                 </CardContent>
               </Card>
             </div>
+
+            {subscriptionQuery.data?.subscription && (
+              <Card>
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <CreditCard className="h-4 w-4 text-[#F97316]" />
+                      Restaurant Subscription &amp; Razorpay Billing
+                    </CardTitle>
+                    <CardDescription>
+                      {subscriptionQuery.data.subscription.planName} · Status:{' '}
+                      {subscriptionQuery.data.subscription.status}
+                    </CardDescription>
+                  </div>
+                  <Button size="sm" variant="orange" asChild>
+                    <Link href={APP_ROUTES.OWNER_SUBSCRIPTION}>
+                      {['EXPIRED', 'CANCELLED', 'EXPIRING', 'TRIALING'].includes(
+                        subscriptionQuery.data.subscription.status
+                      )
+                        ? 'Renew / Subscribe'
+                        : 'Manage Subscription'}
+                    </Link>
+                  </Button>
+                </CardHeader>
+                <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="rounded-xl bg-[#F8FAFC] p-3 text-xs">
+                    <p className="text-[#64748B]">Current Plan</p>
+                    <p className="mt-1 font-bold text-[#111827]">
+                      {subscriptionQuery.data.subscription.planName}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] p-3 text-xs">
+                    <p className="text-[#64748B]">Remaining Days</p>
+                    <p className="mt-1 font-bold text-[#111827]">
+                      {subscriptionQuery.data.subscription.status === 'TRIALING'
+                        ? `${subscriptionQuery.data.subscription.trialRemainingDays} day(s) trial`
+                        : `${subscriptionQuery.data.subscription.daysRemaining} day(s)`}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] p-3 text-xs">
+                    <p className="text-[#64748B]">Start Date</p>
+                    <p className="mt-1 font-bold text-[#111827]">
+                      {new Date(subscriptionQuery.data.subscription.startDate).toLocaleDateString(
+                        'en-IN'
+                      )}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] p-3 text-xs">
+                    <p className="text-[#64748B]">Expiry Date</p>
+                    <p className="mt-1 font-bold text-[#111827]">
+                      {subscriptionQuery.data.subscription.expiryDate
+                        ? new Date(
+                            subscriptionQuery.data.subscription.expiryDate
+                          ).toLocaleDateString('en-IN')
+                        : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] p-3 text-xs">
+                    <p className="text-[#64748B]">Last Payment</p>
+                    <p className="mt-1 font-bold text-[#111827]">
+                      {subscriptionQuery.data.subscription.lastPaymentAmount &&
+                      subscriptionQuery.data.subscription.lastPaymentAmount > 0
+                        ? `₹${subscriptionQuery.data.subscription.lastPaymentAmount} · ${
+                            subscriptionQuery.data.subscription.lastPaymentDate
+                              ? new Date(
+                                  subscriptionQuery.data.subscription.lastPaymentDate
+                                ).toLocaleDateString('en-IN')
+                              : 'Paid'
+                          }`
+                        : 'Free Trial / None'}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </>
         ) : null}
       </div>

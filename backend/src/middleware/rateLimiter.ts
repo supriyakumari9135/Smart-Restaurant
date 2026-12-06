@@ -76,3 +76,18 @@ export const publicOrderRateLimiter = rateLimit({
     },
   },
 });
+
+export const paymentRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.IS_TEST ? 1000 : 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
+  message: {
+    success: false,
+    message: 'Too many payment requests. Please wait a moment before trying again.',
+    error: {
+      code: 'PAYMENT_RATE_LIMIT_EXCEEDED',
+    },
+  },
+});

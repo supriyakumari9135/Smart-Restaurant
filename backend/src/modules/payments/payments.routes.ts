@@ -5,9 +5,11 @@ import {
   requirePermission,
   requireRestaurantMembership,
 } from '../../middleware/auth.middleware';
+import { paymentRateLimiter } from '../../middleware/rateLimiter';
 import { validateRequest } from '../../middleware/validate';
 import {
   createPaymentIntent,
+  handlePaymentWebhook,
   listPayments,
   refundPayment,
   verifyPayment,
@@ -35,6 +37,7 @@ paymentsRouter.post(
   authenticate,
   requireRestaurantMembership,
   requirePermission(PERMISSIONS.PAYMENTS_MANAGE),
+  paymentRateLimiter,
   validateRequest({ body: createPaymentIntentSchema }),
   createPaymentIntent
 );
@@ -44,9 +47,12 @@ paymentsRouter.post(
   authenticate,
   requireRestaurantMembership,
   requirePermission(PERMISSIONS.PAYMENTS_MANAGE),
+  paymentRateLimiter,
   validateRequest({ body: verifyPaymentSchema }),
   verifyPayment
 );
+
+paymentsRouter.post('/webhook', handlePaymentWebhook);
 
 paymentsRouter.post(
   '/:id/refund',

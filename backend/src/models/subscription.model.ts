@@ -24,6 +24,22 @@ export const SUBSCRIPTION_PAYMENT_STATUSES = [
 ] as const;
 export type SubscriptionPaymentStatus = (typeof SUBSCRIPTION_PAYMENT_STATUSES)[number];
 
+export interface ISubscriptionRenewalEntry {
+  paymentId?: mongoose.Types.ObjectId;
+  internalPaymentReference?: string;
+  provider?: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  planCode: SubscriptionPlanCode;
+  planName: string;
+  amount: number;
+  currency: string;
+  startDate: Date;
+  expiryDate: Date;
+  activatedAt: Date;
+  source: 'CHECKOUT_VERIFY' | 'WEBHOOK' | 'RECONCILIATION' | 'ADMIN';
+}
+
 export interface ISubscription extends Document {
   _id: mongoose.Types.ObjectId;
   restaurantId: mongoose.Types.ObjectId;
@@ -46,6 +62,9 @@ export interface ISubscription extends Document {
   paymentReference?: string;
   paymentStatus: SubscriptionPaymentStatus;
   lastPaymentId?: mongoose.Types.ObjectId;
+  lastPaymentAmount?: number;
+  lastPaymentDate?: Date;
+  renewalHistory: ISubscriptionRenewalEntry[];
   lastReminderSentAt?: Date;
   nextReminderDate?: Date;
   billingPeriodKey?: string;
@@ -116,6 +135,32 @@ const subscriptionSchema = new Schema<ISubscription>(
       required: true,
     },
     lastPaymentId: { type: Schema.Types.ObjectId, ref: 'SubscriptionPayment' },
+    lastPaymentAmount: { type: Number, min: 0 },
+    lastPaymentDate: { type: Date },
+    renewalHistory: {
+      type: [
+        {
+          paymentId: { type: Schema.Types.ObjectId, ref: 'SubscriptionPayment' },
+          internalPaymentReference: { type: String, trim: true },
+          provider: { type: String, trim: true },
+          providerOrderId: { type: String, trim: true },
+          providerPaymentId: { type: String, trim: true },
+          planCode: { type: String, required: true },
+          planName: { type: String, required: true },
+          amount: { type: Number, required: true },
+          currency: { type: String, default: 'INR' },
+          startDate: { type: Date, required: true },
+          expiryDate: { type: Date, required: true },
+          activatedAt: { type: Date, required: true },
+          source: {
+            type: String,
+            enum: ['CHECKOUT_VERIFY', 'WEBHOOK', 'RECONCILIATION', 'ADMIN'],
+            default: 'CHECKOUT_VERIFY',
+          },
+        },
+      ],
+      default: [],
+    },
     lastReminderSentAt: { type: Date },
     nextReminderDate: { type: Date },
     billingPeriodKey: { type: String, trim: true, maxlength: 120 },

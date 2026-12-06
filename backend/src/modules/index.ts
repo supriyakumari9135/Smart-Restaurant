@@ -3,6 +3,7 @@ import { adminRouter } from './admin/admin.routes';
 import { analyticsRouter } from './analytics';
 import { authRouter } from './auth/auth.routes';
 import { billingRouter } from './billing';
+import { subscriptionsRouter } from './billing/subscriptions.routes';
 import { diningSectionsRouter } from './dining-sections/diningSections.routes';
 import { healthRouter } from './health/health.routes';
 import { kitchenRouter } from './kitchen';
@@ -42,6 +43,7 @@ const moduleRoutes: ModuleRouteConfig[] = [
   { path: '/service-requests', router: serviceRequestsRouter },
   { path: '/wifi', router: wifiRouter },
   { path: '/billing', router: billingRouter },
+  { path: '/subscriptions', router: subscriptionsRouter },
   { path: '/payments', router: paymentsRouter },
   { path: '/analytics', router: analyticsRouter },
   { path: '/reviews', router: reviewsRouter },

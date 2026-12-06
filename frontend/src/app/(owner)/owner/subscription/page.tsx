@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   CreditCard,
   Gift,
+  History,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   XCircle,
@@ -64,11 +66,12 @@ async function loadRazorpayCheckoutScript(): Promise<boolean> {
 export default function OwnerSubscriptionPage() {
   const { user, activeMembership } = useAuth();
   const queryClient = useQueryClient();
-  const [provider, setProvider] = React.useState<OnlineGatewayProvider>('RAZORPAY');
   const [checkoutInfo, setCheckoutInfo] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = React.useState(false);
   const [cancelReason, setCancelReason] = React.useState('');
+  const [verifyingInProgress, setVerifyingInProgress] = React.useState(false);
+  const verifiedCallbackKeysRef = React.useRef<Set<string>>(new Set());
 
   const subQuery = useQuery({
     queryKey: ['owner', 'subscription'],
@@ -83,17 +86,44 @@ export default function OwnerSubscriptionPage() {
       providerSignature: string;
     }) => billingService.verifySubscriptionCheckout(payload),
     onSuccess: async () => {
+      setVerifyingInProgress(false);
       setActionError(null);
-      setCheckoutInfo('Payment verified and your restaurant subscription is now active!');
+      setCheckoutInfo(
+        'Payment Successful! Server signature verified and your restaurant subscription is now active.'
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['owner', 'subscription'] }),
         queryClient.invalidateQueries({ queryKey: ['restaurant-entitlements'] }),
       ]);
     },
     onError: (e) => {
+      setVerifyingInProgress(false);
       setCheckoutInfo(null);
       setActionError(extractApiErrorMessage(e));
     },
+  });
+
+  const reconcileMutation = useMutation({
+    mutationFn: () => billingService.reconcileSubscriptionPayments(),
+    onSuccess: async (res) => {
+      setActionError(null);
+      if (res.skippedUnconfigured) {
+        setCheckoutInfo('Razorpay credentials are not configured on server.');
+      } else if (res.reconciled > 0) {
+        setCheckoutInfo(
+          `Verified ${res.reconciled} pending Razorpay payment(s)! Your subscription is now active.`
+        );
+      } else {
+        setCheckoutInfo(
+          `Checked ${res.checked} pending transaction(s) with Razorpay. No captured payments found yet.`
+        );
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['owner', 'subscription'] }),
+        queryClient.invalidateQueries({ queryKey: ['restaurant-entitlements'] }),
+      ]);
+    },
+    onError: (e) => setActionError(extractApiErrorMessage(e)),
   });
 
   const cancelMutation = useMutation({
@@ -119,60 +149,84 @@ export default function OwnerSubscriptionPage() {
     mutationFn: (planCode: 'MONTHLY' | 'SIX_MONTHS') =>
       billingService.createSubscriptionCheckout({
         planCode,
-        provider,
+        provider: 'RAZORPAY',
         idempotencyKey: `owner-sub-${planCode}-${Date.now()}`,
       }),
     onSuccess: async (res, planCode) => {
       setActionError(null);
-      if (res.gatewayOrder.provider === 'RAZORPAY' && res.gatewayOrder.keyIdOrAppId) {
-        const loaded = await loadRazorpayCheckoutScript();
-        if (loaded && window.Razorpay) {
-          const rzp = new window.Razorpay({
-            key: res.gatewayOrder.keyIdOrAppId,
-            amount: res.gatewayOrder.amountMinor,
-            currency: res.gatewayOrder.currency,
-            name: 'Smart Restaurant OS',
-            description:
-              planCode === 'SIX_MONTHS'
-                ? '6-Month Restaurant Subscription (₹1,194)'
-                : 'Monthly Restaurant Subscription (₹299)',
-            order_id: res.gatewayOrder.providerOrderId,
-            prefill: {
-              name: user?.name || activeMembership?.restaurantName || 'Restaurant Owner',
-              email: user?.email || '',
-              contact: user?.phone || '',
-            },
-            theme: { color: '#F97316' },
-            handler: (response: RazorpayHandlerResponse) => {
-              verifyMutation.mutate({
-                provider: 'RAZORPAY',
-                providerOrderId: response.razorpay_order_id,
-                providerPaymentId: response.razorpay_payment_id,
-                providerSignature: response.razorpay_signature,
-              });
-            },
-          });
-          rzp.on('payment.failed', (errRes) => {
-            setCheckoutInfo(null);
-            setActionError(
-              errRes.error?.description || 'Payment failed in Razorpay checkout. Please try again.'
-            );
-          });
-          rzp.open();
-          setCheckoutInfo(
-            `Razorpay checkout opened for order ${res.gatewayOrder.providerOrderId} (${formatINR(res.payment.amount)}).`
-          );
-          await queryClient.invalidateQueries({ queryKey: ['owner', 'subscription'] });
-          return;
-        }
+      if (!res.gatewayOrder.keyIdOrAppId) {
+        setActionError(
+          'Razorpay public Key ID was not returned by server. Contact platform administration.'
+        );
+        return;
       }
 
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !window.Razorpay) {
+        setActionError(
+          'Failed to load Razorpay Checkout script. Please check your internet connection and retry.'
+        );
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: res.gatewayOrder.keyIdOrAppId,
+        amount: res.gatewayOrder.amountMinor,
+        currency: res.gatewayOrder.currency,
+        name: 'Smart Restaurant OS',
+        description:
+          planCode === 'SIX_MONTHS'
+            ? '6-Month Restaurant Subscription (₹1,194)'
+            : 'Monthly Restaurant Subscription (₹299)',
+        order_id: res.gatewayOrder.providerOrderId,
+        prefill: {
+          name: user?.name || activeMembership?.restaurantName || 'Restaurant Owner',
+          email: user?.email || '',
+          contact: user?.phone || '',
+        },
+        theme: { color: '#F97316' },
+        modal: {
+          ondismiss: () => {
+            setVerifyingInProgress(false);
+            setCheckoutInfo(
+              'Checkout closed before payment completion. No amount was charged — you can retry or check pending payment status anytime.'
+            );
+            void queryClient.invalidateQueries({ queryKey: ['owner', 'subscription'] });
+          },
+        },
+        handler: (response: RazorpayHandlerResponse) => {
+          const callbackKey = `${response.razorpay_order_id}:${response.razorpay_payment_id}`;
+          if (verifiedCallbackKeysRef.current.has(callbackKey)) {
+            return;
+          }
+          verifiedCallbackKeysRef.current.add(callbackKey);
+          setVerifyingInProgress(true);
+          setCheckoutInfo('Confirming payment signature with server...');
+          verifyMutation.mutate({
+            provider: 'RAZORPAY',
+            providerOrderId: response.razorpay_order_id,
+            providerPaymentId: response.razorpay_payment_id,
+            providerSignature: response.razorpay_signature,
+          });
+        },
+      });
+      rzp.on('payment.failed', (errRes) => {
+        setVerifyingInProgress(false);
+        setCheckoutInfo(null);
+        setActionError(
+          errRes.error?.description ||
+            'Payment failed inside Razorpay checkout. No subscription changes were applied.'
+        );
+        void queryClient.invalidateQueries({ queryKey: ['owner', 'subscription'] });
+      });
+      rzp.open();
       setCheckoutInfo(
-        `Payment order ${res.gatewayOrder.providerOrderId} created via ${res.gatewayOrder.provider} for ${formatINR(res.payment.amount)}. Complete checkout in the ${res.gatewayOrder.provider} widget to activate your subscription.`
+        `Razorpay checkout opened for ${res.payment.internalPaymentReference ?? res.gatewayOrder.providerOrderId} (${formatINR(res.payment.amount)}). Complete payment to verify and activate.`
       );
       await queryClient.invalidateQueries({ queryKey: ['owner', 'subscription'] });
     },
     onError: (e) => {
+      setVerifyingInProgress(false);
       setCheckoutInfo(null);
       setActionError(extractApiErrorMessage(e));
     },
@@ -182,10 +236,10 @@ export default function OwnerSubscriptionPage() {
   const sub = data?.subscription;
   const comparison = data?.comparison;
   const gatewayStatus = data?.paymentGatewayStatus;
-  const selectedProviderConfigured =
-    provider === 'RAZORPAY'
-      ? gatewayStatus?.providers?.RAZORPAY?.configured
-      : gatewayStatus?.providers?.CASHFREE?.configured;
+  const razorpayConfigured = gatewayStatus?.providers?.RAZORPAY?.configured;
+  const isCheckoutBusy =
+    checkoutMutation.isPending || verifyMutation.isPending || verifyingInProgress;
+  const hasPendingPayments = (data?.paymentHistory ?? []).some((p) => p.status === 'PENDING');
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.RESTAURANT_READ]}>
@@ -374,34 +428,54 @@ export default function OwnerSubscriptionPage() {
                 </div>
 
                 <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3.5">
-                  <p className="text-[11px] font-semibold text-slate-500">Next Renewal Date</p>
+                  <p className="text-[11px] font-semibold text-slate-500">Last Payment</p>
                   <p className="mt-1 text-sm font-bold text-[#111827]">
-                    {sub.nextRenewalDate
-                      ? new Date(sub.nextRenewalDate).toLocaleDateString('en-IN')
-                      : 'Not scheduled'}
+                    {sub.lastPaymentAmount && sub.lastPaymentAmount > 0
+                      ? formatINR(sub.lastPaymentAmount)
+                      : sub.nextRenewalDate
+                        ? `Renews ${new Date(sub.nextRenewalDate).toLocaleDateString('en-IN')}`
+                        : 'No paid invoice yet'}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {sub.lastPaymentDate
+                      ? `Paid ${new Date(sub.lastPaymentDate).toLocaleDateString('en-IN')}`
+                      : sub.nextRenewalDate
+                        ? `Due ${new Date(sub.nextRenewalDate).toLocaleDateString('en-IN')}`
+                        : 'Renewal Required'}
                   </p>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Gateway selector + Sandbox Notice */}
+            {/* Active Payment Gateway & Pending Reconciliation */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3">
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                <span className="font-semibold text-[#111827]">Payment Gateway (INR):</span>
-                <select
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value as OnlineGatewayProvider)}
-                  className="rounded-lg border border-[#E5E7EB] bg-slate-50 px-2.5 py-1 text-xs font-semibold"
-                >
-                  <option value="RAZORPAY">Razorpay (INR)</option>
-                  <option value="CASHFREE">Cashfree (INR)</option>
-                </select>
+                <span className="font-semibold text-[#111827]">Active Payment Gateway:</span>
+                <Badge variant="default">Razorpay (INR — UPI / Cards / NetBanking)</Badge>
+                {razorpayConfigured ? (
+                  <Badge variant="green">Configured</Badge>
+                ) : (
+                  <Badge variant="yellow">
+                    Razorpay credentials not configured on server — contact Super Admin
+                  </Badge>
+                )}
               </div>
-              {!selectedProviderConfigured && (
-                <Badge variant="yellow">
-                  {provider} sandbox/credentials not configured on server — contact Super Admin
-                </Badge>
+              {hasPendingPayments && razorpayConfigured && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={reconcileMutation.isPending}
+                  onClick={() => reconcileMutation.mutate()}
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${reconcileMutation.isPending ? 'animate-spin' : ''}`}
+                  />
+                  {reconcileMutation.isPending
+                    ? 'Checking Razorpay...'
+                    : 'Check Pending Payment Status'}
+                </Button>
               )}
             </div>
 
@@ -446,12 +520,16 @@ export default function OwnerSubscriptionPage() {
                     type="button"
                     variant="outline"
                     className="w-full"
-                    disabled={checkoutMutation.isPending}
+                    disabled={isCheckoutBusy}
                     onClick={() => checkoutMutation.mutate('MONTHLY')}
                   >
-                    {sub.status === 'ACTIVE' || sub.status === 'EXPIRING'
-                      ? 'Renew Monthly — ₹299'
-                      : 'Subscribe Monthly — ₹299'}
+                    {verifyingInProgress
+                      ? 'Verifying Payment...'
+                      : checkoutMutation.isPending
+                        ? 'Starting Razorpay...'
+                        : sub.status === 'ACTIVE' || sub.status === 'EXPIRING'
+                          ? 'Renew Monthly — ₹299'
+                          : 'Subscribe Monthly — ₹299'}
                   </Button>
                 </CardContent>
               </Card>
@@ -516,12 +594,16 @@ export default function OwnerSubscriptionPage() {
                     type="button"
                     variant="orange"
                     className="w-full"
-                    disabled={checkoutMutation.isPending}
+                    disabled={isCheckoutBusy}
                     onClick={() => checkoutMutation.mutate('SIX_MONTHS')}
                   >
-                    {sub.status === 'ACTIVE' || sub.status === 'EXPIRING'
-                      ? 'Renew 6-Month Plan — ₹1,194'
-                      : 'Subscribe 6-Month Plan — ₹1,194'}
+                    {verifyingInProgress
+                      ? 'Verifying Payment...'
+                      : checkoutMutation.isPending
+                        ? 'Starting Razorpay...'
+                        : sub.status === 'ACTIVE' || sub.status === 'EXPIRING'
+                          ? 'Renew 6-Month Plan — ₹1,194'
+                          : 'Subscribe 6-Month Plan — ₹1,194'}
                   </Button>
                 </CardContent>
               </Card>
@@ -541,39 +623,84 @@ export default function OwnerSubscriptionPage() {
                     No subscription payments recorded yet.
                   </p>
                 ) : (
-                  data.paymentHistory.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] px-4 py-3 text-xs"
-                    >
-                      <div>
-                        <p className="font-bold text-[#111827]">{p.planName}</p>
-                        <p className="text-[#6B7280]">
-                          {p.provider} · {new Date(p.createdAt).toLocaleDateString('en-IN')}
-                          {p.providerPaymentId ? ` · Ref: ${p.providerPaymentId}` : ''}
-                        </p>
+                  data.paymentHistory.map((p) => {
+                    const statusLabel =
+                      p.status === 'PAID'
+                        ? 'Payment Successful'
+                        : p.status === 'FAILED'
+                          ? 'Payment Failed'
+                          : 'Payment Pending';
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] px-4 py-3 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <p className="font-bold text-[#111827]">{p.planName}</p>
+                          <p className="text-[#6B7280]">
+                            {p.provider} · {new Date(p.paidAt || p.createdAt).toLocaleString('en-IN')}
+                            {p.internalPaymentReference ? ` · Ref: ${p.internalPaymentReference}` : ''}
+                            {p.providerOrderId ? ` · Order: ${p.providerOrderId}` : ''}
+                            {p.providerPaymentId ? ` · Pay ID: ${p.providerPaymentId}` : ''}
+                          </p>
+                          {p.failureReason && (
+                            <p className="text-[11px] text-rose-600">{p.failureReason}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-extrabold text-[#111827]">
+                            {formatINR(p.amount)}
+                          </span>
+                          <Badge
+                            variant={
+                              p.status === 'PAID'
+                                ? 'green'
+                                : p.status === 'FAILED'
+                                  ? 'red'
+                                  : 'yellow'
+                            }
+                          >
+                            {statusLabel}
+                          </Badge>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-extrabold text-[#111827]">
-                          {formatINR(p.amount)}
-                        </span>
-                        <Badge
-                          variant={
-                            p.status === 'PAID'
-                              ? 'green'
-                              : p.status === 'FAILED'
-                                ? 'red'
-                                : 'yellow'
-                          }
-                        >
-                          {p.status}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>
+
+            {/* Renewal History */}
+            {(sub.renewalHistory?.length ?? 0) > 0 && (
+              <Card className="border-[#E5E7EB] bg-white">
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <History className="h-4 w-4 text-blue-600" />
+                    Renewal History
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {sub.renewalHistory!.map((r, idx) => (
+                    <div
+                      key={`${r.providerPaymentId ?? r.activatedAt}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-4 py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-[#111827]">
+                          {r.planName} ({formatINR(r.amount)})
+                        </p>
+                        <p className="text-[#6B7280]">
+                          Activated {new Date(r.activatedAt).toLocaleDateString('en-IN')} · Valid{' '}
+                          {new Date(r.startDate).toLocaleDateString('en-IN')} →{' '}
+                          {new Date(r.expiryDate).toLocaleDateString('en-IN')}
+                        </p>
+                      </div>
+                      <Badge variant="default">{r.source}</Badge>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </>
         ) : null}
       </div>

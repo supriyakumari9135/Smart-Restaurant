@@ -1,7 +1,16 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Plus, Search, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  CreditCard,
+  History,
+  IndianRupee,
+  Plus,
+  RefreshCw,
+  Search,
+  XCircle,
+} from 'lucide-react';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
@@ -9,7 +18,7 @@ import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -56,6 +65,13 @@ export default function SuperAdminSubscriptionsPage() {
   } | null>(null);
   const [cancelReason, setCancelReason] = React.useState('');
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = React.useState<string | null>(null);
+  const [activeTab, setActiveTab] = React.useState<'SUBSCRIPTIONS' | 'PAYMENTS'>('SUBSCRIPTIONS');
+  const [paymentStatusFilter, setPaymentStatusFilter] = React.useState('ALL');
+  const [paymentPlanFilter, setPaymentPlanFilter] = React.useState('ALL');
+  const [paymentSearch, setPaymentSearch] = React.useState('');
+  const [paymentFromDate, setPaymentFromDate] = React.useState('');
+  const [paymentToDate, setPaymentToDate] = React.useState('');
 
   const subsQuery = useQuery({
     queryKey: ['admin', 'subscriptions', statusFilter, searchTerm],
@@ -63,6 +79,27 @@ export default function SuperAdminSubscriptionsPage() {
       adminService.listSubscriptions({
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
         search: searchTerm.trim() || undefined,
+      }),
+  });
+
+  const paymentsQuery = useQuery({
+    queryKey: [
+      'admin',
+      'subscription-payments',
+      paymentStatusFilter,
+      paymentPlanFilter,
+      paymentSearch,
+      paymentFromDate,
+      paymentToDate,
+    ],
+    queryFn: () =>
+      adminService.listSubscriptionPayments({
+        limit: 50,
+        status: paymentStatusFilter !== 'ALL' ? paymentStatusFilter : undefined,
+        planCode: paymentPlanFilter !== 'ALL' ? paymentPlanFilter : undefined,
+        search: paymentSearch.trim() || undefined,
+        fromDate: paymentFromDate || undefined,
+        toDate: paymentToDate || undefined,
       }),
   });
 
@@ -74,11 +111,26 @@ export default function SuperAdminSubscriptionsPage() {
   const refreshAll = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['admin', 'subscriptions'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin', 'subscription-payments'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', 'plans-dashboard'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', 'restaurants'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] }),
     ]);
   };
+
+  const reconcileMutation = useMutation({
+    mutationFn: () => adminService.reconcileSubscriptionPayments(),
+    onSuccess: async (res) => {
+      setActionError(null);
+      setActionSuccess(
+        res.skippedUnconfigured
+          ? 'Razorpay credentials not configured on server.'
+          : `Checked ${res.checked} pending transaction(s), verified ${res.reconciled}.`
+      );
+      await refreshAll();
+    },
+    onError: (e) => setActionError(extractApiErrorMessage(e)),
+  });
 
   const assignMutation = useMutation({
     mutationFn: () =>
@@ -139,13 +191,27 @@ export default function SuperAdminSubscriptionsPage() {
     >
       <div className="space-y-6">
         <PageHeader
-          title="Restaurant Subscriptions (INR)"
-          description="Monitor trial expirations, Monthly (₹299) and 6-Month (₹1,194) plans, and audited manual extensions."
+          title="Restaurant Subscriptions & Razorpay Ledger"
+          description="Monitor active subscriptions, Monthly (₹299) and 6-Month (₹1,194) Razorpay payments, revenue analytics, and renewal history."
           actions={
-            <Button variant="orange" size="sm" onClick={() => setAssignOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Assign Subscription
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={reconcileMutation.isPending}
+                onClick={() => reconcileMutation.mutate()}
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${reconcileMutation.isPending ? 'animate-spin' : ''}`}
+                />
+                Reconcile Pending
+              </Button>
+              <Button variant="orange" size="sm" onClick={() => setAssignOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Assign Subscription
+              </Button>
+            </div>
           }
         />
 
@@ -154,7 +220,197 @@ export default function SuperAdminSubscriptionsPage() {
             {actionError}
           </div>
         )}
+        {actionSuccess && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+            {actionSuccess}
+          </div>
+        )}
 
+        {/* Revenue & Payment Analytics KPIs */}
+        {paymentsQuery.data?.meta?.analytics && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <Card className="p-4">
+              <p className="text-[11px] font-semibold text-slate-500">Collected Revenue</p>
+              <p className="mt-1 flex items-center gap-1 text-lg font-black text-emerald-700">
+                <IndianRupee className="h-4 w-4" />
+                {formatINR(paymentsQuery.data.meta.analytics.totalCollectedInr)}
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] font-semibold text-slate-500">Monthly Plan Revenue</p>
+              <p className="mt-1 text-lg font-black text-[#111827]">
+                {formatINR(paymentsQuery.data.meta.analytics.monthlyRevenueInr)}
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] font-semibold text-slate-500">6-Month Plan Revenue</p>
+              <p className="mt-1 text-lg font-black text-[#111827]">
+                {formatINR(paymentsQuery.data.meta.analytics.sixMonthRevenueInr)}
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] font-semibold text-slate-500">Active Paid Subs</p>
+              <p className="mt-1 text-lg font-black text-blue-700">
+                {paymentsQuery.data.meta.analytics.activePaidSubscriptionsCount}
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] font-semibold text-slate-500">Pending / Failed</p>
+              <p className="mt-1 text-sm font-bold text-[#111827]">
+                <span className="text-amber-600">
+                  {paymentsQuery.data.meta.analytics.pendingCount} pending
+                </span>{' '}
+                ·{' '}
+                <span className="text-rose-600">
+                  {paymentsQuery.data.meta.analytics.failedCount} failed
+                </span>
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] font-semibold text-slate-500">Expired Subscriptions</p>
+              <p className="mt-1 text-lg font-black text-rose-600">
+                {paymentsQuery.data.meta.analytics.expiredSubscriptionsCount}
+              </p>
+            </Card>
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === 'SUBSCRIPTIONS' ? 'default' : 'outline'}
+            onClick={() => setActiveTab('SUBSCRIPTIONS')}
+          >
+            Subscriptions &amp; Renewal History
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === 'PAYMENTS' ? 'default' : 'outline'}
+            onClick={() => setActiveTab('PAYMENTS')}
+          >
+            <CreditCard className="h-4 w-4" />
+            Razorpay Payments Ledger
+          </Button>
+        </div>
+
+        {activeTab === 'PAYMENTS' ? (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <CardTitle className="text-base">Subscription Payments (INR)</CardTitle>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <select
+                    value={paymentStatusFilter}
+                    onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                    className="rounded-xl border border-[#E5E7EB] bg-slate-50 px-3 py-1.5 font-semibold"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="PAID">PAID</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="FAILED">FAILED</option>
+                  </select>
+                  <select
+                    value={paymentPlanFilter}
+                    onChange={(e) => setPaymentPlanFilter(e.target.value)}
+                    className="rounded-xl border border-[#E5E7EB] bg-slate-50 px-3 py-1.5 font-semibold"
+                  >
+                    <option value="ALL">All Plans</option>
+                    <option value="MONTHLY">Monthly (₹299)</option>
+                    <option value="SIX_MONTHS">6-Month (₹1,194)</option>
+                  </select>
+                  <input
+                    type="date"
+                    value={paymentFromDate}
+                    onChange={(e) => setPaymentFromDate(e.target.value)}
+                    className="rounded-xl border border-[#E5E7EB] bg-slate-50 px-2.5 py-1.5"
+                    aria-label="From date"
+                  />
+                  <input
+                    type="date"
+                    value={paymentToDate}
+                    onChange={(e) => setPaymentToDate(e.target.value)}
+                    className="rounded-xl border border-[#E5E7EB] bg-slate-50 px-2.5 py-1.5"
+                    aria-label="To date"
+                  />
+                  <div className="relative w-56">
+                    <Search className="absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      value={paymentSearch}
+                      onChange={(e) => setPaymentSearch(e.target.value)}
+                      placeholder="Restaurant, order_..., pay_..."
+                      className="w-full rounded-xl border border-[#E5E7EB] bg-slate-50 py-1.5 pr-3 pl-8 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {paymentsQuery.isLoading ? (
+                <LoadingState variant="skeleton" rows={4} />
+              ) : paymentsQuery.error ? (
+                <ErrorState
+                  message={extractApiErrorMessage(paymentsQuery.error)}
+                  onRetry={() => void paymentsQuery.refetch()}
+                />
+              ) : (paymentsQuery.data?.items ?? []).length === 0 ? (
+                <p className="py-10 text-center text-xs text-slate-500">
+                  No subscription payment records match your filters.
+                </p>
+              ) : (
+                paymentsQuery.data!.items.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-col gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#111827]">
+                          {p.restaurant?.name ?? 'Restaurant'}
+                        </span>
+                        <Badge variant="purple">{p.planName}</Badge>
+                        <Badge variant="neutral">{p.provider}</Badge>
+                      </div>
+                      <p className="text-[#6B7280]">
+                        Date: {new Date(p.paidAt || p.createdAt).toLocaleString('en-IN')}
+                        {p.internalPaymentReference ? ` · Ref: ${p.internalPaymentReference}` : ''}
+                        {p.razorpayOrderId || p.providerOrderId
+                          ? ` · Order: ${p.razorpayOrderId ?? p.providerOrderId}`
+                          : ''}
+                        {p.razorpayPaymentId || p.providerPaymentId
+                          ? ` · Pay ID: ${p.razorpayPaymentId ?? p.providerPaymentId}`
+                          : ''}
+                      </p>
+                      {p.failureReason && (
+                        <p className="text-[11px] text-rose-600">{p.failureReason}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm font-extrabold text-[#111827]">
+                        {formatINR(p.amount)}
+                      </span>
+                      <Badge
+                        variant={
+                          p.status === 'PAID'
+                            ? 'green'
+                            : p.status === 'FAILED'
+                              ? 'red'
+                              : 'yellow'
+                        }
+                      >
+                        {p.status}
+                      </Badge>
+                    </div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {activeTab === 'SUBSCRIPTIONS' ? (
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -237,8 +493,18 @@ export default function SuperAdminSubscriptionsPage() {
                         {sub.expiryDate || sub.endDate
                           ? new Date((sub.expiryDate ?? sub.endDate)!).toLocaleDateString('en-IN')
                           : '—'}
+                        {sub.lastPaymentAmount
+                          ? ` · Last Paid: ${formatINR(sub.lastPaymentAmount)}`
+                          : ''}
                         {sub.notes ? ` · ${sub.notes}` : ''}
                       </p>
+                      {(sub.renewalHistory?.length ?? 0) > 0 && (
+                        <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
+                          <History className="h-3 w-3 text-blue-500" />
+                          {sub.renewalHistory!.length} renewal(s) · Latest:{' '}
+                          {sub.renewalHistory![0].planName} via {sub.renewalHistory![0].source}
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -282,6 +548,7 @@ export default function SuperAdminSubscriptionsPage() {
             )}
           </CardContent>
         </Card>
+        ) : null}
 
         <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
           <DialogContent>

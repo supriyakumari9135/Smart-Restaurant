@@ -77,6 +77,25 @@ export const verifySubscriptionCheckout = asyncHandler(
   }
 );
 
+export const reconcileOwnerSubscriptionPayments = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const restaurantId = req.tenant!.restaurantId;
+    const summary = await subscriptionService.reconcilePendingSubscriptionPayments({
+      restaurantId,
+      limit: 10,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message:
+        summary.reconciled > 0
+          ? 'Pending payment verified and subscription activated.'
+          : 'No pending Razorpay payments needed activation.',
+      data: summary,
+    });
+  }
+);
+
 export const cancelOwnerSubscription = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const restaurantId = req.tenant!.restaurantId;

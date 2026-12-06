@@ -320,6 +320,22 @@ export const adminService = {
           trialEndDate?: string | null;
           daysRemaining?: number;
           paymentReference?: string | null;
+          lastPaymentAmount?: number | null;
+          lastPaymentDate?: string | null;
+          renewalHistory?: {
+            internalPaymentReference?: string | null;
+            provider?: string | null;
+            providerOrderId?: string | null;
+            providerPaymentId?: string | null;
+            planCode: string;
+            planName: string;
+            amount: number;
+            currency: string;
+            startDate: string;
+            expiryDate: string;
+            activatedAt: string;
+            source: string;
+          }[];
           autoRenew?: boolean;
           notes?: string | null;
           updatedAt?: string;
@@ -329,11 +345,20 @@ export const adminService = {
     return res.data.data ?? [];
   },
 
-  async listSubscriptionPayments(params?: { page?: number; limit?: number; status?: string }) {
+  async listSubscriptionPayments(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    planCode?: string;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) {
     const res = await apiClient.get<
       PaginatedApiResponse<{
         id: string;
         restaurant?: { _id?: string; name?: string; slug?: string } | null;
+        internalPaymentReference?: string | null;
         planCode: string;
         planName: string;
         billingDurationMonths: number;
@@ -343,7 +368,10 @@ export const adminService = {
         provider: string;
         providerOrderId?: string | null;
         providerPaymentId?: string | null;
+        razorpayOrderId?: string | null;
+        razorpayPaymentId?: string | null;
         status: string;
+        verificationStatus?: string;
         failureReason?: string | null;
         paidAt?: string | null;
         createdAt: string;
@@ -355,10 +383,28 @@ export const adminService = {
           totalPages: number;
           totalCollectedInr?: number;
           totalCollectedPaise?: number;
+          analytics?: {
+            totalCollectedInr: number;
+            totalCollectedPaise: number;
+            monthlyRevenueInr: number;
+            sixMonthRevenueInr: number;
+            paidCount: number;
+            pendingCount: number;
+            failedCount: number;
+            activePaidSubscriptionsCount: number;
+            expiredSubscriptionsCount: number;
+          };
         };
       }
     >('/admin/subscription-payments', { params });
     return { items: res.data.data ?? [], meta: res.data.meta };
+  },
+
+  async reconcileSubscriptionPayments(restaurantId?: string) {
+    const res = await apiClient.post<
+      ApiResponse<{ checked: number; reconciled: number; failed: number; skippedUnconfigured?: boolean }>
+    >('/admin/subscription-payments/reconcile', restaurantId ? { restaurantId } : {});
+    return res.data.data!;
   },
 
   async assignSubscription(payload: {

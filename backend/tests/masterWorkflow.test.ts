@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { AuditLog } from '../src/models/auditLog.model';
 import { Bill } from '../src/models/bill.model';
@@ -11,6 +11,7 @@ import { SubscriptionPlan } from '../src/models/subscriptionPlan.model';
 import { User } from '../src/models/user.model';
 import { emailService } from '../src/services/email.service';
 import { menuCacheService } from '../src/services/menuCache.service';
+import { paymentProviderService } from '../src/services/paymentProvider.service';
 import {
   clearTestDatabase,
   extractTokenFromPreviewUrl,
@@ -829,6 +830,14 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
       .createHmac('sha256', 'rzp_test_secret')
       .update('order_rzp_renew_002|pay_rzp_renew_002')
       .digest('hex');
+    const fetchSpy = vi.spyOn(paymentProviderService, 'fetchGatewayPayment').mockResolvedValueOnce({
+      id: 'pay_rzp_renew_002',
+      order_id: 'order_rzp_renew_002',
+      amount: 29900,
+      currency: 'INR',
+      status: 'captured',
+      captured: true,
+    });
     await request(app)
       .post('/api/v1/billing/subscription/verify')
       .set('Authorization', `Bearer ${restTrial.ownerToken}`)
@@ -839,6 +848,7 @@ describe('Master Operational Workflows: KDS, Floor Service, Billing, Payments, A
         providerSignature: renewSig,
       })
       .expect(200);
+    fetchSpy.mockRestore();
 
     const renewedSub = await request(app)
       .get('/api/v1/billing/subscription')

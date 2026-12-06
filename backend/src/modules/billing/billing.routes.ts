@@ -5,6 +5,7 @@ import {
   requirePermission,
   requireRestaurantMembership,
 } from '../../middleware/auth.middleware';
+import { paymentRateLimiter } from '../../middleware/rateLimiter';
 import { validateRequest } from '../../middleware/validate';
 import { generateBill, getBillById, listBills, settleCashBill } from './billing.controller';
 import { generateBillSchema, listBillsQuerySchema, settleCashBillSchema } from './billing.validation';
@@ -15,6 +16,7 @@ import {
   createSubscriptionCheckoutSchema,
   getOwnerSubscription,
   handleSubscriptionWebhook,
+  reconcileOwnerSubscriptionPayments,
   verifySubscriptionCheckout,
   verifySubscriptionCheckoutSchema,
 } from './subscription.controller';
@@ -69,6 +71,7 @@ billingRouter.post(
   authenticate,
   requireRestaurantMembership,
   requirePermission(PERMISSIONS.BILLING_MANAGE),
+  paymentRateLimiter,
   validateRequest({ body: createSubscriptionCheckoutSchema }),
   createSubscriptionCheckout
 );
@@ -78,8 +81,18 @@ billingRouter.post(
   authenticate,
   requireRestaurantMembership,
   requirePermission(PERMISSIONS.BILLING_MANAGE),
+  paymentRateLimiter,
   validateRequest({ body: verifySubscriptionCheckoutSchema }),
   verifySubscriptionCheckout
+);
+
+billingRouter.post(
+  '/subscription/reconcile',
+  authenticate,
+  requireRestaurantMembership,
+  requirePermission(PERMISSIONS.BILLING_MANAGE),
+  paymentRateLimiter,
+  reconcileOwnerSubscriptionPayments
 );
 
 billingRouter.post(

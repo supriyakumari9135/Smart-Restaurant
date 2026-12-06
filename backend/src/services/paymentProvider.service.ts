@@ -1,8 +1,14 @@
 import crypto from 'crypto';
 import { env } from '../config/env';
+import { getRazorpayConfig } from '../config/razorpay.config';
 import { HTTP_STATUS } from '../constants/httpStatus';
 import { AppError } from '../utils/AppError';
 import { timingSafeEqualHex } from '../utils/crypto';
+import {
+  verifyRazorpayCheckoutSignature,
+  verifyRazorpayWebhookSignature,
+} from '../utils/razorpaySignature';
+import { RazorpayPaymentSnapshot, razorpayService } from './razorpay.service';
 
 export type OnlinePaymentProvider = 'RAZORPAY' | 'CASHFREE';
 
@@ -16,15 +22,12 @@ export interface CreateGatewayOrderResult {
 }
 
 function getRazorpayCreds() {
-  const keyId = process.env.RAZORPAY_KEY_ID || env.PAYMENT.RAZORPAY.KEY_ID || '';
-  const keySecret = process.env.RAZORPAY_KEY_SECRET || env.PAYMENT.RAZORPAY.KEY_SECRET || '';
-  const webhookSecret =
-    process.env.RAZORPAY_WEBHOOK_SECRET || env.PAYMENT.RAZORPAY.WEBHOOK_SECRET || '';
+  const cfg = getRazorpayConfig();
   return {
-    isConfigured: Boolean(keyId && keySecret),
-    keyId,
-    keySecret,
-    webhookSecret,
+    isConfigured: cfg.isConfigured,
+    keyId: cfg.keyId,
+    keySecret: cfg.keySecret,
+    webhookSecret: cfg.webhookSecret,
   };
 }
 
@@ -44,19 +47,29 @@ function getCashfreeCreds() {
 export const paymentProviderService = {
   getGatewayConfigurationStatus() {
     const rz = getRazorpayCreds();
-    const cf = getCashfreeCreds();
     return {
       cashEnabled: true,
-      defaultOnlineProvider: env.PAYMENT.DEFAULT_PROVIDER,
+      activeOnlineProvider: 'RAZORPAY' as const,
+      defaultOnlineProvider: 'razorpay',
       providers: {
-        RAZORPAY: { configured: rz.isConfigured },
-        CASHFREE: { configured: cf.isConfigured },
+        RAZORPAY: {
+          configured: rz.isConfigured,
+          webhookConfigured: Boolean(rz.webhookSecret),
+          active: true,
+        },
+        CASHFREE: {
+          configured: false,
+          active: false,
+        },
       },
     };
   },
 
   isConfigured(provider: OnlinePaymentProvider): boolean {
-    return provider === 'RAZORPAY' ? getRazorpayCreds().isConfigured : getCashfreeCreds().isConfigured;
+    if (provider === 'CASHFREE') {
+      return false;
+    }
+    return getRazorpayCreds().isConfigured;
   },
 
   async createGatewayOrder(params: {
@@ -69,110 +82,44 @@ export const paymentProviderService = {
     customerEmail?: string;
     notes?: Record<string, string>;
   }): Promise<CreateGatewayOrderResult> {
-    if (params.provider === 'RAZORPAY') {
-      const creds = getRazorpayCreds();
-      if (!creds.isConfigured) {
-        throw new AppError(
-          'Razorpay credentials are not configured on the server. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET or settle via Cash.',
-          HTTP_STATUS.SERVICE_UNAVAILABLE,
-          'PAYMENT_PROVIDER_UNCONFIGURED'
-        );
-      }
-
-      const authHeader = Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString('base64');
-      const response = await fetch('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${authHeader}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount: params.amountMinor,
-          currency: params.currency.toUpperCase(),
-          receipt: params.receipt,
-          notes: params.notes ?? {},
-        }),
-      });
-
-      if (!response.ok) {
-        const text = await response.text();
-        throw new AppError(
-          `Razorpay order creation failed: ${text || response.statusText}`,
-          HTTP_STATUS.BAD_GATEWAY,
-          'PAYMENT_GATEWAY_ERROR'
-        );
-      }
-
-      const payload = (await response.json()) as { id: string; amount: number; currency: string };
-      return {
-        provider: 'RAZORPAY',
-        providerOrderId: payload.id,
-        keyIdOrAppId: creds.keyId,
-        amountMinor: payload.amount,
-        currency: payload.currency,
-      };
-    }
-
-    const cfCreds = getCashfreeCreds();
-    if (!cfCreds.isConfigured) {
+    if (params.provider === 'CASHFREE') {
       throw new AppError(
-        'Cashfree credentials are not configured on the server. Set CASHFREE_APP_ID and CASHFREE_SECRET_KEY or settle via Cash.',
-        HTTP_STATUS.SERVICE_UNAVAILABLE,
-        'PAYMENT_PROVIDER_UNCONFIGURED'
+        'Cashfree payment gateway is inactive. Razorpay is the active payment provider.',
+        HTTP_STATUS.BAD_REQUEST,
+        'PAYMENT_PROVIDER_INACTIVE'
       );
     }
 
-    const baseUrl =
-      (process.env.CASHFREE_ENV || env.PAYMENT.CASHFREE.ENV) === 'production'
-        ? 'https://api.cashfree.com/pg'
-        : 'https://sandbox.cashfree.com/pg';
-
-    const orderAmount = Number((params.amountMinor / 100).toFixed(2));
-    const response = await fetch(`${baseUrl}/orders`, {
-      method: 'POST',
-      headers: {
-        'x-client-id': cfCreds.appId,
-        'x-client-secret': cfCreds.secretKey,
-        'x-api-version': '2023-08-01',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        order_id: params.receipt,
-        order_amount: orderAmount,
-        order_currency: params.currency.toUpperCase(),
-        customer_details: {
-          customer_id: params.notes?.tableSessionId || 'guest',
-          customer_name: params.customerName || 'Diner',
-          customer_phone: params.customerPhone || '9999999999',
-          customer_email: params.customerEmail || 'guest@smartrestaurantos.local',
-        },
-        order_meta: params.notes,
-      }),
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new AppError(
-        `Cashfree order creation failed: ${text || response.statusText}`,
-        HTTP_STATUS.BAD_GATEWAY,
-        'PAYMENT_GATEWAY_ERROR'
-      );
-    }
-
-    const payload = (await response.json()) as {
-      order_id: string;
-      cf_order_id?: string | number;
-      payment_session_id?: string;
-    };
-
-    return {
-      provider: 'CASHFREE',
-      providerOrderId: String(payload.order_id || payload.cf_order_id),
-      keyIdOrAppId: cfCreds.appId,
-      paymentSessionId: payload.payment_session_id,
+    const order = await razorpayService.createOrder({
       amountMinor: params.amountMinor,
       currency: params.currency,
+      receipt: params.receipt,
+      notes: params.notes,
+    });
+
+    return {
+      provider: 'RAZORPAY',
+      providerOrderId: order.orderId,
+      keyIdOrAppId: order.keyId,
+      amountMinor: order.amountMinor,
+      currency: order.currency,
     };
+  },
+
+  async fetchGatewayPayment(paymentId: string): Promise<RazorpayPaymentSnapshot> {
+    return razorpayService.fetchPayment(paymentId);
+  },
+
+  async fetchGatewayOrderPayments(orderId: string): Promise<RazorpayPaymentSnapshot[]> {
+    return razorpayService.fetchOrderPayments(orderId);
+  },
+
+  async captureGatewayPayment(
+    paymentId: string,
+    amountMinor: number,
+    currency = 'INR'
+  ): Promise<RazorpayPaymentSnapshot> {
+    return razorpayService.capturePayment(paymentId, amountMinor, currency);
   },
 
   verifyClientSignature(params: {
@@ -182,19 +129,11 @@ export const paymentProviderService = {
     providerSignature: string;
   }): boolean {
     if (params.provider === 'RAZORPAY') {
-      const creds = getRazorpayCreds();
-      if (!creds.isConfigured) {
-        throw new AppError(
-          'Razorpay credentials are not configured on the server.',
-          HTTP_STATUS.SERVICE_UNAVAILABLE,
-          'PAYMENT_PROVIDER_UNCONFIGURED'
-        );
-      }
-      const expected = crypto
-        .createHmac('sha256', creds.keySecret)
-        .update(`${params.providerOrderId}|${params.providerPaymentId}`)
-        .digest('hex');
-      return timingSafeEqualHex(expected, params.providerSignature);
+      return verifyRazorpayCheckoutSignature({
+        orderId: params.providerOrderId,
+        paymentId: params.providerPaymentId,
+        signature: params.providerSignature,
+      });
     }
 
     const cfCreds = getCashfreeCreds();
@@ -224,18 +163,10 @@ export const paymentProviderService = {
     }
 
     if (params.provider === 'RAZORPAY') {
-      const creds = getRazorpayCreds();
-      const secret = creds.webhookSecret || creds.keySecret;
-      if (!secret) {
-        throw new AppError(
-          'Razorpay webhook secret is not configured on the server.',
-          HTTP_STATUS.SERVICE_UNAVAILABLE,
-          'PAYMENT_PROVIDER_UNCONFIGURED'
-        );
-      }
-
-      const expected = crypto.createHmac('sha256', secret).update(params.rawBody).digest('hex');
-      return timingSafeEqualHex(expected, params.signatureHeader);
+      return verifyRazorpayWebhookSignature({
+        rawBody: params.rawBody,
+        signatureHeader: params.signatureHeader,
+      });
     }
 
     const cfCreds = getCashfreeCreds();

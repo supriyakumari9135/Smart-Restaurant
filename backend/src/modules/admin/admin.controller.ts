@@ -679,11 +679,19 @@ export const listSubscriptionPayments = asyncHandler(
     const page = Math.max(1, Number(req.query.page ?? 1));
     const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
     const status = req.query.status ? String(req.query.status) : undefined;
+    const planCode = req.query.planCode ? String(req.query.planCode) : undefined;
+    const search = req.query.search ? String(req.query.search) : undefined;
+    const fromDate = req.query.fromDate ? String(req.query.fromDate) : undefined;
+    const toDate = req.query.toDate ? String(req.query.toDate) : undefined;
 
     const result = await subscriptionService.listAdminSubscriptionPayments({
       page,
       limit,
       status,
+      planCode,
+      search,
+      fromDate,
+      toDate,
     });
 
     res.status(HTTP_STATUS.OK).json({
@@ -694,7 +702,31 @@ export const listSubscriptionPayments = asyncHandler(
         ...result.meta,
         totalCollectedInr: result.totalCollectedInr,
         totalCollectedPaise: result.totalCollectedPaise,
+        analytics: result.analytics,
       },
+    });
+  }
+);
+
+export const reconcileSubscriptionPaymentsAdmin = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const restaurantId = req.body?.restaurantId ? String(req.body.restaurantId) : undefined;
+    const summary = await subscriptionService.reconcilePendingSubscriptionPayments({
+      restaurantId,
+      limit: 50,
+    });
+
+    await auditService.record({
+      actorUserId: req.auth!.userId,
+      action: 'admin.subscription_payments_reconciled',
+      targetType: 'SubscriptionPayment',
+      metadata: summary,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: `Reconciliation checked ${summary.checked} pending transaction(s) and verified ${summary.reconciled}.`,
+      data: summary,
     });
   }
 );

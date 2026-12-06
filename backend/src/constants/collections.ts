@@ -34,6 +34,7 @@ export const COLLECTIONS = {
   SUBSCRIPTION_PLANS: 'subscriptionPlans',
   SUBSCRIPTIONS: 'subscriptions',
   SUBSCRIPTION_PAYMENTS: 'subscriptionPayments',
+  WEBHOOK_EVENTS: 'webhookEvents',
   PLATFORM_SETTINGS: 'platformSettings',
 } as const;
 

@@ -1,4 +1,7 @@
+import crypto from 'crypto';
 import mongoose, { ClientSession } from 'mongoose';
+import { env } from '../config/env';
+import { getRazorpayConfig } from '../config/razorpay.config';
 import { HTTP_STATUS } from '../constants/httpStatus';
 import { PlatformSettings } from '../models/platformSettings.model';
 import { Restaurant } from '../models/restaurant.model';
@@ -17,10 +20,13 @@ import {
   SubscriptionPlan,
   SubscriptionPlanCode,
 } from '../models/subscriptionPlan.model';
+import { User } from '../models/user.model';
+import { WebhookEvent } from '../models/webhookEvent.model';
 import { notificationsService } from '../modules/notifications/notifications.service';
 import { AppError } from '../utils/AppError';
 import { runInTransaction } from '../utils/transaction';
 import { auditService } from './audit.service';
+import { emailService } from './email.service';
 import { menuCacheService } from './menuCache.service';
 import { OnlinePaymentProvider, paymentProviderService } from './paymentProvider.service';
 
@@ -206,6 +212,7 @@ export function serializeSubscriptionPayment(doc: ISubscriptionPayment) {
     id: doc._id.toString(),
     restaurantId: doc.restaurantId.toString(),
     subscriptionId: doc.subscriptionId?.toString() ?? null,
+    internalPaymentReference: doc.internalPaymentReference ?? null,
     planCode: doc.planCode,
     planName: doc.planName,
     billingDurationMonths: doc.billingDurationMonths,
@@ -215,9 +222,14 @@ export function serializeSubscriptionPayment(doc: ISubscriptionPayment) {
     provider: doc.provider,
     providerOrderId: doc.providerOrderId ?? null,
     providerPaymentId: doc.providerPaymentId ?? null,
+    razorpayOrderId: doc.provider === 'RAZORPAY' ? (doc.providerOrderId ?? null) : null,
+    razorpayPaymentId: doc.provider === 'RAZORPAY' ? (doc.providerPaymentId ?? null) : null,
     status: doc.status,
+    verificationStatus: doc.verificationStatus ?? 'UNVERIFIED',
     failureReason: doc.failureReason ?? null,
     paidAt: doc.paidAt ?? null,
+    lastReconciledAt: doc.lastReconciledAt ?? null,
+    reconciliationAttempts: doc.reconciliationAttempts ?? 0,
     notes: doc.notes ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
@@ -876,6 +888,9 @@ export const subscriptionService = {
         trialRemainingDays,
         daysRemaining,
         paymentReference: sub.paymentReference ?? null,
+        lastPaymentAmount: sub.lastPaymentAmount ?? null,
+        lastPaymentDate: sub.lastPaymentDate ?? null,
+        renewalHistory: [...(sub.renewalHistory ?? [])].slice(-15).reverse(),
         autoRenew: Boolean(sub.autoRenew),
         notes: sub.notes ?? null,
       },
@@ -894,10 +909,19 @@ export const subscriptionService = {
   async createSubscriptionCheckoutOrder(params: {
     restaurantId: string;
     planCode: ActivePaidPlanCode;
-    provider: OnlinePaymentProvider;
+    provider?: OnlinePaymentProvider;
     actorUserId: string;
     idempotencyKey?: string;
   }) {
+    const provider: OnlinePaymentProvider = params.provider ?? 'RAZORPAY';
+    if (provider === 'CASHFREE') {
+      throw new AppError(
+        'Cashfree payment gateway is inactive. Please pay via Razorpay.',
+        HTTP_STATUS.BAD_REQUEST,
+        'PAYMENT_PROVIDER_INACTIVE'
+      );
+    }
+
     await this.ensureInrPlans();
     const plan = await SubscriptionPlan.findOne({
       code: params.planCode,
@@ -935,40 +959,61 @@ export const subscriptionService = {
         gatewayOrder: {
           provider: existingIdempotent.provider,
           providerOrderId: existingIdempotent.providerOrderId,
+          keyIdOrAppId: getRazorpayConfig().keyId,
           amountMinor: existingIdempotent.amountPaise,
           currency: 'INR',
         },
       };
     }
 
-    const receipt = `sub_${params.restaurantId.slice(-8)}_${Date.now()}`;
+    // Prevent unlimited rapid duplicate pending checkout orders
+    const recentPendingCount = await SubscriptionPayment.countDocuments({
+      restaurantId: restObjectId,
+      status: 'PENDING',
+      createdAt: { $gte: new Date(Date.now() - 10 * 60 * 1000) },
+    });
+    if (recentPendingCount >= 5) {
+      throw new AppError(
+        'Too many pending checkout attempts. Please complete an open checkout or wait a few minutes.',
+        HTTP_STATUS.TOO_MANY_REQUESTS,
+        'CHECKOUT_RATE_LIMITED'
+      );
+    }
+
+    const internalPaymentReference = `SRO-SUB-${Date.now()}-${crypto
+      .randomBytes(3)
+      .toString('hex')
+      .toUpperCase()}`;
+    const receipt = internalPaymentReference.slice(0, 40);
+
     const gatewayOrder = await paymentProviderService.createGatewayOrder({
-      provider: params.provider,
+      provider,
       amountMinor: amountPaise,
       currency: 'INR',
       receipt,
-      customerName: restaurant.name,
-      customerPhone: restaurant.phone,
-      customerEmail: restaurant.email,
       notes: {
         type: 'SAAS_SUBSCRIPTION',
         restaurantId: params.restaurantId,
+        subscriptionId: subscription._id.toString(),
         planCode: plan.code,
+        internalPaymentReference,
       },
     });
 
     const payment = await SubscriptionPayment.create({
       restaurantId: restObjectId,
       subscriptionId: subscription._id,
+      internalPaymentReference,
       planCode: plan.code,
       planName: plan.name,
       billingDurationMonths: plan.billingDurationMonths,
       amount: amountInr,
       amountPaise,
       currency: 'INR',
-      provider: params.provider,
+      provider,
       providerOrderId: gatewayOrder.providerOrderId,
       status: 'PENDING',
+      verificationStatus: 'UNVERIFIED',
       idempotencyKey,
       createdBy: new mongoose.Types.ObjectId(params.actorUserId),
     });
@@ -985,7 +1030,9 @@ export const subscriptionService = {
     providerSignature?: string;
     webhookEventId?: string;
     actorUserId?: string;
+    activationSource?: 'CHECKOUT_VERIFY' | 'WEBHOOK' | 'RECONCILIATION' | 'ADMIN';
   }) {
+    const source = params.activationSource ?? (params.webhookEventId ? 'WEBHOOK' : 'CHECKOUT_VERIFY');
     const result = await runInTransaction(async (dbSession) => {
       const payment = await SubscriptionPayment.findById(params.payment._id).session(dbSession);
       if (!payment) {
@@ -1015,9 +1062,13 @@ export const subscriptionService = {
       }
 
       payment.status = 'PAID';
+      payment.verificationStatus = source === 'RECONCILIATION' ? 'RECONCILED' : 'VERIFIED';
       payment.providerPaymentId = params.providerPaymentId;
       if (params.providerSignature) payment.providerSignature = params.providerSignature;
       payment.paidAt = new Date();
+      if (source === 'RECONCILIATION') {
+        payment.lastReconciledAt = new Date();
+      }
       if (params.webhookEventId) {
         payment.processedWebhookEventIds.push(params.webhookEventId);
       }
@@ -1059,12 +1110,31 @@ export const subscriptionService = {
             paymentReference: params.providerPaymentId,
             paymentStatus: 'SUCCESS',
             lastPaymentId: payment._id,
+            lastPaymentAmount: payment.amount,
+            lastPaymentDate: payment.paidAt ?? now,
             billingPeriodKey: periodKey,
             sentReminderKeys: [],
             nextReminderDate: computeNextReminderDate(newExpiry, now),
             cancelledAt: undefined,
             cancellationReason: undefined,
             expiryNotifiedAt: undefined,
+          },
+          $push: {
+            renewalHistory: {
+              paymentId: payment._id,
+              internalPaymentReference: payment.internalPaymentReference,
+              provider: payment.provider,
+              providerOrderId: payment.providerOrderId,
+              providerPaymentId: params.providerPaymentId,
+              planCode: plan.code,
+              planName: plan.name,
+              amount: payment.amount,
+              currency: 'INR',
+              startDate,
+              expiryDate: newExpiry,
+              activatedAt: now,
+              source,
+            },
           },
         },
         { upsert: true, new: true, session: dbSession }
@@ -1098,16 +1168,40 @@ export const subscriptionService = {
 
     if (!result.deduplicated) {
       menuCacheService.invalidateRestaurant(result.payment.restaurantId.toString());
+      const expiryFormatted = result.subscription?.expiryDate
+        ? new Date(result.subscription.expiryDate).toLocaleDateString('en-IN')
+        : 'updated';
+      const refText = result.payment.internalPaymentReference || result.payment.providerPaymentId || result.payment._id.toString();
+      const paidDateStr = (result.payment.paidAt ?? new Date()).toLocaleDateString('en-IN');
+
       await notificationsService.create({
         restaurantId: result.payment.restaurantId.toString(),
-        targetRoles: ['OWNER'],
+        targetRoles: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         type: 'SUBSCRIPTION_ACTIVATED',
         title: `${result.payment.planName} Activated`,
-        message: `Your ${result.payment.planName} (₹${result.payment.amount}) is now active.`,
+        message: `Your Smart Restaurant OS ${result.payment.planName} payment of ₹${result.payment.amount} (${refText}) on ${paidDateStr} was successful. Active until ${expiryFormatted}.`,
         targetType: 'Subscription',
         targetId: result.subscription?._id.toString(),
         deduplicationKey: `paid-act:${result.payment._id.toString()}`,
       });
+
+      if (env.EMAIL.PROVIDER === 'smtp') {
+        try {
+          const rest = await Restaurant.findById(result.payment.restaurantId).select('ownerId name').lean();
+          const owner = rest?.ownerId ? await User.findById(rest.ownerId).select('email name').lean() : null;
+          if (owner?.email) {
+            await emailService.sendAccountStatusNotification({
+              to: owner.email,
+              name: owner.name || 'Restaurant Owner',
+              subject: `Subscription Activated: ${result.payment.planName}`,
+              statusMessage: `Payment of ₹${result.payment.amount} (${refText}) succeeded for ${rest?.name || 'your restaurant'}. Active until ${expiryFormatted}.`,
+            });
+          }
+        } catch {
+          // Non-blocking transactional email dispatch
+        }
+      }
+
       await auditService.record({
         actorUserId: params.actorUserId ?? result.payment.createdBy?.toString(),
         restaurantId: result.payment.restaurantId,
@@ -1121,6 +1215,8 @@ export const subscriptionService = {
           currency: 'INR',
           provider: result.payment.provider,
           providerPaymentId: params.providerPaymentId,
+          internalPaymentReference: result.payment.internalPaymentReference,
+          source,
         },
       });
     }
@@ -1130,16 +1226,25 @@ export const subscriptionService = {
 
   async verifySubscriptionPayment(params: {
     restaurantId: string;
-    provider: OnlinePaymentProvider;
+    provider?: OnlinePaymentProvider;
     providerOrderId: string;
     providerPaymentId: string;
     providerSignature: string;
     actorUserId: string;
   }) {
+    const provider: OnlinePaymentProvider = params.provider ?? 'RAZORPAY';
+    if (provider === 'CASHFREE') {
+      throw new AppError(
+        'Cashfree payment gateway is inactive. Razorpay is required.',
+        HTTP_STATUS.BAD_REQUEST,
+        'PAYMENT_PROVIDER_INACTIVE'
+      );
+    }
+
     const payment = await SubscriptionPayment.findOne({
       restaurantId: new mongoose.Types.ObjectId(params.restaurantId),
       providerOrderId: params.providerOrderId,
-      provider: params.provider,
+      provider,
     }).exec();
 
     if (!payment) {
@@ -1150,8 +1255,17 @@ export const subscriptionService = {
       );
     }
 
+    if (payment.status === 'PAID') {
+      const sub = await Subscription.findOne({ restaurantId: payment.restaurantId });
+      return {
+        deduplicated: true,
+        payment: serializeSubscriptionPayment(payment),
+        subscription: sub,
+      };
+    }
+
     const isValid = paymentProviderService.verifyClientSignature({
-      provider: params.provider,
+      provider,
       providerOrderId: params.providerOrderId,
       providerPaymentId: params.providerPaymentId,
       providerSignature: params.providerSignature,
@@ -1170,11 +1284,67 @@ export const subscriptionService = {
       );
     }
 
+    if (paymentProviderService.isConfigured('RAZORPAY')) {
+      const gwPayment = await paymentProviderService.fetchGatewayPayment(params.providerPaymentId);
+
+      if (gwPayment.order_id && gwPayment.order_id !== params.providerOrderId) {
+        await this.handleFailedPayment({
+          payment,
+          reason: 'Razorpay payment order ID mismatch',
+          actorUserId: params.actorUserId,
+        });
+        throw new AppError(
+          'Payment order mismatch detected during server verification.',
+          HTTP_STATUS.BAD_REQUEST,
+          'PAYMENT_ORDER_MISMATCH'
+        );
+      }
+
+      if (gwPayment.currency !== 'INR' || Number(gwPayment.amount) !== payment.amountPaise) {
+        await this.handleFailedPayment({
+          payment,
+          reason: `Payment amount/currency mismatch (expected ₹${payment.amount} INR)`,
+          actorUserId: params.actorUserId,
+        });
+        throw new AppError(
+          'Verified payment amount or currency does not match the selected subscription plan.',
+          HTTP_STATUS.BAD_REQUEST,
+          'PAYMENT_AMOUNT_MISMATCH'
+        );
+      }
+
+      let finalStatus = gwPayment.status;
+      if (finalStatus === 'authorized') {
+        const captured = await paymentProviderService.captureGatewayPayment(
+          params.providerPaymentId,
+          payment.amountPaise,
+          'INR'
+        );
+        finalStatus = captured.status;
+      }
+
+      if (finalStatus !== 'captured') {
+        if (finalStatus === 'failed') {
+          await this.handleFailedPayment({
+            payment,
+            reason: gwPayment.error_description || 'Razorpay reported payment failure',
+            actorUserId: params.actorUserId,
+          });
+        }
+        throw new AppError(
+          `Payment is currently "${finalStatus}" and has not been captured by Razorpay.`,
+          HTTP_STATUS.BAD_REQUEST,
+          'PAYMENT_NOT_CAPTURED'
+        );
+      }
+    }
+
     const settled = await this.applyVerifiedPaidActivation({
       payment,
       providerPaymentId: params.providerPaymentId,
       providerSignature: params.providerSignature,
       actorUserId: params.actorUserId,
+      activationSource: 'CHECKOUT_VERIFY',
     });
 
     return {
@@ -1223,6 +1393,7 @@ export const subscriptionService = {
   }) {
     if (params.payment.status !== 'PAID') {
       params.payment.status = 'FAILED';
+      params.payment.verificationStatus = 'FAILED';
       params.payment.failureReason = params.reason;
     }
     if (
@@ -1233,6 +1404,7 @@ export const subscriptionService = {
     }
     await params.payment.save();
 
+    // Preserve existing Subscription.status and expiry dates; only track last failure state if not currently active
     await Subscription.findOneAndUpdate(
       { restaurantId: params.payment.restaurantId },
       {
@@ -1243,12 +1415,17 @@ export const subscriptionService = {
       }
     );
 
+    const refText =
+      params.payment.internalPaymentReference ||
+      params.payment.providerOrderId ||
+      params.payment._id.toString();
+
     await notificationsService.create({
       restaurantId: params.payment.restaurantId.toString(),
-      targetRoles: ['OWNER'],
+      targetRoles: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
       type: 'SUBSCRIPTION_PAYMENT_FAILED',
       title: 'Subscription Payment Failed',
-      message: `Payment of ₹${params.payment.amount} for ${params.payment.planName} failed (${params.reason}). Your subscription was not activated.`,
+      message: `Your subscription payment could not be completed. Please try again. (Plan: ${params.payment.planName}, Amount: ₹${params.payment.amount}, Ref: ${refText}, Reason: ${params.reason})`,
       targetType: 'SubscriptionPayment',
       targetId: params.payment._id.toString(),
       deduplicationKey: `sub-fail:${params.payment._id.toString()}:${params.webhookEventId ?? 'client'}`,
@@ -1290,6 +1467,14 @@ export const subscriptionService = {
     eventId?: string;
     payload: Record<string, unknown>;
   }) {
+    if (params.provider === 'CASHFREE') {
+      throw new AppError(
+        'Cashfree webhooks are inactive.',
+        HTTP_STATUS.BAD_REQUEST,
+        'PAYMENT_PROVIDER_INACTIVE'
+      );
+    }
+
     const isValid = paymentProviderService.verifyWebhookSignature({
       provider: params.provider,
       rawBody: params.rawBody,
@@ -1310,7 +1495,7 @@ export const subscriptionService = {
     const providerPaymentId = this.extractPaymentIdFromWebhook(params.provider, params.payload);
 
     if (!providerOrderId) {
-      return { handled: false, reason: 'NO_ORDER_ID' };
+      return { handled: false, deduplicated: false, reason: 'NO_ORDER_ID' };
     }
 
     const payment = await SubscriptionPayment.findOne({
@@ -1319,11 +1504,12 @@ export const subscriptionService = {
     }).exec();
 
     if (!payment) {
-      return { handled: false, reason: 'PAYMENT_NOT_FOUND' };
+      return { handled: false, deduplicated: false, reason: 'PAYMENT_NOT_FOUND' };
     }
 
     const webhookEventId =
-      params.eventId || `${params.provider}:${eventType}:${providerOrderId}:${providerPaymentId || 'none'}`;
+      params.eventId ||
+      `${params.provider}:${eventType}:${providerOrderId}:${providerPaymentId || 'none'}`;
 
     if (payment.processedWebhookEventIds.includes(webhookEventId)) {
       return {
@@ -1333,15 +1519,49 @@ export const subscriptionService = {
       };
     }
 
+    // Enforce global atomic deduplication on WebhookEvent collection
+    try {
+      await WebhookEvent.create({
+        provider: params.provider,
+        eventId: webhookEventId,
+        eventType: eventType || 'unknown',
+        providerOrderId,
+        providerPaymentId,
+        restaurantId: payment.restaurantId,
+        processingResult: 'PROCESSED',
+      });
+    } catch (err: unknown) {
+      if ((err as { code?: number })?.code === 11000) {
+        return {
+          handled: true,
+          deduplicated: true,
+          payment: serializeSubscriptionPayment(payment),
+        };
+      }
+      throw err;
+    }
+
+    const normalizedEvent = eventType.toLowerCase();
     const isFailed =
-      eventType.toLowerCase().includes('fail') || eventType.toUpperCase() === 'PAYMENT_FAILED_WEBHOOK';
+      normalizedEvent === 'payment.failed' ||
+      normalizedEvent.includes('fail') ||
+      eventType.toUpperCase() === 'PAYMENT_FAILED_WEBHOOK';
 
     if (isFailed) {
+      const entity = (
+        params.payload.payload as {
+          payment?: { entity?: { error_description?: string } };
+        }
+      )?.payment?.entity;
       await this.handleFailedPayment({
         payment,
-        reason: `Gateway reported failure (${eventType})`,
+        reason: entity?.error_description || `Gateway reported failure (${eventType})`,
         webhookEventId,
       });
+      await WebhookEvent.updateOne(
+        { provider: params.provider, eventId: webhookEventId },
+        { $set: { processingResult: 'FAILED' } }
+      );
       return {
         handled: true,
         deduplicated: false,
@@ -1349,10 +1569,63 @@ export const subscriptionService = {
       };
     }
 
+    const isSuccessEvent =
+      normalizedEvent === 'payment.captured' ||
+      normalizedEvent === 'order.paid' ||
+      normalizedEvent === '' ||
+      normalizedEvent.includes('paid') ||
+      normalizedEvent.includes('captured');
+
+    if (!isSuccessEvent) {
+      await WebhookEvent.updateOne(
+        { provider: params.provider, eventId: webhookEventId },
+        { $set: { processingResult: 'IGNORED' } }
+      );
+      return {
+        handled: false,
+        deduplicated: false,
+        reason: `IGNORED_EVENT_${eventType}`,
+      };
+    }
+
+    // Verify amount & currency inside webhook payload if provided
+    const paymentEntity = (
+      params.payload.payload as {
+        payment?: { entity?: { amount?: number; currency?: string } };
+        order?: { entity?: { amount?: number; currency?: string } };
+      }
+    )?.payment?.entity;
+    const orderEntity = (
+      params.payload.payload as {
+        order?: { entity?: { amount?: number; currency?: string } };
+      }
+    )?.order?.entity;
+    const entityAmount = paymentEntity?.amount ?? orderEntity?.amount;
+    const entityCurrency = paymentEntity?.currency ?? orderEntity?.currency;
+
+    if (entityCurrency && String(entityCurrency).toUpperCase() !== 'INR') {
+      await this.handleFailedPayment({
+        payment,
+        reason: `Webhook currency mismatch (${entityCurrency})`,
+        webhookEventId,
+      });
+      throw new AppError('Webhook payment currency mismatch', HTTP_STATUS.BAD_REQUEST, 'PAYMENT_AMOUNT_MISMATCH');
+    }
+
+    if (typeof entityAmount === 'number' && entityAmount !== payment.amountPaise) {
+      await this.handleFailedPayment({
+        payment,
+        reason: `Webhook amount mismatch (expected ${payment.amountPaise} paise, got ${entityAmount})`,
+        webhookEventId,
+      });
+      throw new AppError('Webhook payment amount mismatch', HTTP_STATUS.BAD_REQUEST, 'PAYMENT_AMOUNT_MISMATCH');
+    }
+
     const settled = await this.applyVerifiedPaidActivation({
       payment,
       providerPaymentId: providerPaymentId || `wh_${Date.now()}`,
       webhookEventId,
+      activationSource: 'WEBHOOK',
     });
 
     return {
@@ -1367,10 +1640,13 @@ export const subscriptionService = {
     payload: Record<string, unknown>
   ): string | undefined {
     if (provider === 'RAZORPAY') {
-      const entity = (
-        payload.payload as { payment?: { entity?: { order_id?: string } } } | undefined
-      )?.payment?.entity;
-      return entity?.order_id;
+      const p = payload.payload as
+        | {
+            payment?: { entity?: { order_id?: string } };
+            order?: { entity?: { id?: string } };
+          }
+        | undefined;
+      return p?.payment?.entity?.order_id || p?.order?.entity?.id;
     }
     const order = (payload.data as { order?: { order_id?: string } } | undefined)?.order;
     return order?.order_id;
@@ -1381,15 +1657,106 @@ export const subscriptionService = {
     payload: Record<string, unknown>
   ): string | undefined {
     if (provider === 'RAZORPAY') {
-      const entity = (
-        payload.payload as { payment?: { entity?: { id?: string } } } | undefined
-      )?.payment?.entity;
-      return entity?.id;
+      const p = payload.payload as { payment?: { entity?: { id?: string } } } | undefined;
+      return p?.payment?.entity?.id;
     }
     const payment = (
       payload.data as { payment?: { cf_payment_id?: string | number } } | undefined
     )?.payment;
     return payment?.cf_payment_id ? String(payment.cf_payment_id) : undefined;
+  },
+
+  async reconcilePendingSubscriptionPayments(params?: {
+    restaurantId?: string;
+    limit?: number;
+  }) {
+    if (!paymentProviderService.isConfigured('RAZORPAY')) {
+      return {
+        checked: 0,
+        reconciled: 0,
+        failed: 0,
+        skippedUnconfigured: true,
+      };
+    }
+
+    const filter: Record<string, unknown> = {
+      provider: 'RAZORPAY',
+      status: 'PENDING',
+      providerOrderId: { $exists: true, $ne: null },
+    };
+    if (params?.restaurantId) {
+      filter.restaurantId = new mongoose.Types.ObjectId(params.restaurantId);
+    }
+
+    const pending = await SubscriptionPayment.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(params?.limit ?? 25)
+      .exec();
+
+    let reconciled = 0;
+    let failed = 0;
+
+    for (const payment of pending) {
+      if (!payment.providerOrderId) continue;
+
+      payment.lastReconciledAt = new Date();
+      payment.reconciliationAttempts = (payment.reconciliationAttempts ?? 0) + 1;
+
+      try {
+        const gwPayments = await paymentProviderService.fetchGatewayOrderPayments(
+          payment.providerOrderId
+        );
+
+        let capturedPayment = gwPayments.find(
+          (p) =>
+            p.status === 'captured' &&
+            p.currency === 'INR' &&
+            Number(p.amount) === payment.amountPaise
+        );
+
+        if (!capturedPayment) {
+          const authorizedPayment = gwPayments.find(
+            (p) =>
+              p.status === 'authorized' &&
+              p.currency === 'INR' &&
+              Number(p.amount) === payment.amountPaise
+          );
+          if (authorizedPayment) {
+            const captured = await paymentProviderService.captureGatewayPayment(
+              authorizedPayment.id,
+              payment.amountPaise,
+              'INR'
+            );
+            if (captured.status === 'captured') {
+              capturedPayment = captured;
+            }
+          }
+        }
+
+        if (capturedPayment) {
+          await this.applyVerifiedPaidActivation({
+            payment,
+            providerPaymentId: capturedPayment.id,
+            activationSource: 'RECONCILIATION',
+          });
+          reconciled += 1;
+          continue;
+        }
+
+        await payment.save();
+      } catch {
+        // Keep PENDING on transient gateway errors; never mark successful by timeout
+        await payment.save();
+        failed += 1;
+      }
+    }
+
+    return {
+      checked: pending.length,
+      reconciled,
+      failed,
+      skippedUnconfigured: false,
+    };
   },
 
   async assignManualSubscription(params: {
@@ -1722,6 +2089,9 @@ export const subscriptionService = {
           trialEndDate: s.trialEndDate ?? null,
           daysRemaining: getDaysRemaining(exp, now),
           paymentReference: s.paymentReference ?? null,
+          lastPaymentAmount: s.lastPaymentAmount ?? null,
+          lastPaymentDate: s.lastPaymentDate ?? null,
+          renewalHistory: [...(s.renewalHistory ?? [])].slice(-10).reverse(),
           autoRenew: Boolean(s.autoRenew),
           notes: s.notes ?? null,
           updatedAt: s.updatedAt,
@@ -1733,14 +2103,58 @@ export const subscriptionService = {
     page: number;
     limit: number;
     status?: string;
+    planCode?: string;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
   }) {
     const filter: Record<string, unknown> = {};
     if (params.status && params.status !== 'ALL') {
       filter.status = params.status;
     }
+    if (params.planCode && params.planCode !== 'ALL') {
+      filter.planCode = params.planCode;
+    }
+    if (params.fromDate || params.toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (params.fromDate) createdAt.$gte = new Date(params.fromDate);
+      if (params.toDate) {
+        const end = new Date(params.toDate);
+        end.setHours(23, 59, 59, 999);
+        createdAt.$lte = end;
+      }
+      filter.createdAt = createdAt;
+    }
+
+    if (params.search?.trim()) {
+      const q = params.search.trim();
+      const matchedRestaurants = await Restaurant.find({
+        $or: [
+          { name: { $regex: q, $options: 'i' } },
+          { slug: { $regex: q, $options: 'i' } },
+        ],
+      })
+        .select('_id')
+        .lean();
+      const restIds = matchedRestaurants.map((r) => r._id);
+      filter.$or = [
+        ...(restIds.length > 0 ? [{ restaurantId: { $in: restIds } }] : []),
+        { providerOrderId: { $regex: q, $options: 'i' } },
+        { providerPaymentId: { $regex: q, $options: 'i' } },
+        { internalPaymentReference: { $regex: q, $options: 'i' } },
+      ];
+    }
+
     const skip = (params.page - 1) * params.limit;
 
-    const [items, total, revenueAgg] = await Promise.all([
+    const [
+      items,
+      total,
+      revenueByPlanAgg,
+      statusCountsAgg,
+      activePaidSubscriptionsCount,
+      expiredSubscriptionsCount,
+    ] = await Promise.all([
       SubscriptionPayment.find(filter)
         .populate('restaurantId', 'name slug')
         .sort({ createdAt: -1 })
@@ -1748,22 +2162,46 @@ export const subscriptionService = {
         .limit(params.limit)
         .lean(),
       SubscriptionPayment.countDocuments(filter),
-      SubscriptionPayment.aggregate<{ _id: null; totalInr: number; totalPaise: number }>([
+      SubscriptionPayment.aggregate<{ _id: string; totalInr: number; totalPaise: number; count: number }>([
         { $match: { status: 'PAID' } },
         {
           $group: {
-            _id: null,
+            _id: '$planCode',
             totalInr: { $sum: '$amount' },
             totalPaise: { $sum: '$amountPaise' },
+            count: { $sum: 1 },
           },
         },
       ]),
+      SubscriptionPayment.aggregate<{ _id: string; count: number }>([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      Subscription.countDocuments({
+        status: { $in: ['ACTIVE', 'EXPIRING'] },
+        planCode: { $in: ['MONTHLY', 'SIX_MONTHS'] },
+      }),
+      Subscription.countDocuments({ status: 'EXPIRED' }),
     ]);
+
+    const monthlyRev = revenueByPlanAgg.find((r) => r._id === 'MONTHLY');
+    const sixMonthRev = revenueByPlanAgg.find((r) => r._id === 'SIX_MONTHS');
+    const totalCollectedInr = revenueByPlanAgg.reduce((acc, r) => acc + (r.totalInr ?? 0), 0);
+    const totalCollectedPaise = revenueByPlanAgg.reduce((acc, r) => acc + (r.totalPaise ?? 0), 0);
+
+    const paidCount = statusCountsAgg.find((s) => s._id === 'PAID')?.count ?? 0;
+    const pendingCount = statusCountsAgg.find((s) => s._id === 'PENDING')?.count ?? 0;
+    const failedCount = statusCountsAgg.find((s) => s._id === 'FAILED')?.count ?? 0;
 
     return {
       items: items.map((doc) => ({
         id: doc._id.toString(),
         restaurant: doc.restaurantId,
+        internalPaymentReference: doc.internalPaymentReference ?? null,
         planCode: doc.planCode,
         planName: doc.planName,
         billingDurationMonths: doc.billingDurationMonths,
@@ -1773,13 +2211,27 @@ export const subscriptionService = {
         provider: doc.provider,
         providerOrderId: doc.providerOrderId ?? null,
         providerPaymentId: doc.providerPaymentId ?? null,
+        razorpayOrderId: doc.provider === 'RAZORPAY' ? (doc.providerOrderId ?? null) : null,
+        razorpayPaymentId: doc.provider === 'RAZORPAY' ? (doc.providerPaymentId ?? null) : null,
         status: doc.status,
+        verificationStatus: doc.verificationStatus ?? 'UNVERIFIED',
         failureReason: doc.failureReason ?? null,
         paidAt: doc.paidAt ?? null,
         createdAt: doc.createdAt,
       })),
-      totalCollectedInr: revenueAgg[0]?.totalInr ?? 0,
-      totalCollectedPaise: revenueAgg[0]?.totalPaise ?? 0,
+      totalCollectedInr,
+      totalCollectedPaise,
+      analytics: {
+        totalCollectedInr,
+        totalCollectedPaise,
+        monthlyRevenueInr: monthlyRev?.totalInr ?? 0,
+        sixMonthRevenueInr: sixMonthRev?.totalInr ?? 0,
+        paidCount,
+        pendingCount,
+        failedCount,
+        activePaidSubscriptionsCount,
+        expiredSubscriptionsCount,
+      },
       meta: {
         page: params.page,
         limit: params.limit,

@@ -200,6 +200,8 @@ export const env = {
   },
   PAYMENT: {
     DEFAULT_PROVIDER: rawEnv.PAYMENT_PROVIDER,
+    IS_RAZORPAY_ACTIVE: rawEnv.PAYMENT_PROVIDER === 'razorpay',
+    IS_CASHFREE_ACTIVE: false,
     RAZORPAY: {
       KEY_ID: rawEnv.RAZORPAY_KEY_ID,
       KEY_SECRET: rawEnv.RAZORPAY_KEY_SECRET,
