@@ -2,12 +2,14 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   CheckCircle2,
   ChefHat,
   Circle,
   ClipboardList,
+  CreditCard,
   DollarSign,
   HandPlatter,
   QrCode,
@@ -32,6 +34,7 @@ import { useOperationsSocket } from '@/hooks/use-operations-socket';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-provider';
 import { analyticsService } from '@/services/analytics.service';
+import { billingService } from '@/services/billing.service';
 import { operationsService } from '@/services/operations.service';
 
 const OwnerRevenueChart = dynamic(
@@ -57,12 +60,78 @@ export default function OwnerDashboardPage() {
     queryFn: () => operationsService.getRestaurantEntitlements(),
   });
 
+  const subscriptionQuery = useQuery({
+    queryKey: ['owner', 'subscription'],
+    queryFn: () => billingService.getOwnerSubscription(),
+  });
+
   const overview = overviewQuery.data;
   const currency = overview?.currency ?? 'INR';
 
   return (
     <ProtectedRoute requiredPermissions={[PERMISSIONS.RESTAURANT_READ]}>
       <div className="space-y-6">
+        {subscriptionQuery.data?.subscription &&
+          (subscriptionQuery.data.bannerMessage ||
+            subscriptionQuery.data.subscription.status === 'EXPIRED' ||
+            subscriptionQuery.data.subscription.status === 'CANCELLED') && (
+            <div
+              role="alert"
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-sm font-medium ${
+                subscriptionQuery.data.subscription.status === 'TRIALING'
+                  ? 'border-blue-200 bg-blue-50 text-blue-900'
+                  : subscriptionQuery.data.subscription.status === 'EXPIRING'
+                    ? 'border-amber-200 bg-amber-50 text-amber-950'
+                    : 'border-rose-300 bg-rose-50 text-rose-950'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+                <div>
+                  <p className="font-bold">
+                    {subscriptionQuery.data.subscription.status === 'EXPIRED' ||
+                    subscriptionQuery.data.subscription.status === 'CANCELLED'
+                      ? 'Your subscription has ended'
+                      : subscriptionQuery.data.bannerMessage}
+                  </p>
+                  {(subscriptionQuery.data.subscription.status === 'EXPIRED' ||
+                    subscriptionQuery.data.subscription.status === 'CANCELLED') && (
+                    <p className="mt-0.5 text-xs opacity-90">
+                      {subscriptionQuery.data.bannerMessage ||
+                        'Your subscription has expired or been cancelled. Subscribe or renew to restore QR ordering and kitchen operations.'}
+                    </p>
+                  )}
+                  {subscriptionQuery.data.subscription.expiryDate && (
+                    <p className="mt-0.5 text-xs opacity-85">
+                      Expiry:{' '}
+                      {new Date(subscriptionQuery.data.subscription.expiryDate).toLocaleDateString(
+                        'en-IN'
+                      )}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant={
+                  subscriptionQuery.data.subscription.status === 'EXPIRED' ||
+                  subscriptionQuery.data.subscription.status === 'CANCELLED'
+                    ? 'orange'
+                    : 'outline'
+                }
+                asChild
+              >
+                <Link href={APP_ROUTES.OWNER_SUBSCRIPTION}>
+                  <CreditCard className="h-3.5 w-3.5" />
+                  {subscriptionQuery.data.subscription.status === 'EXPIRED' ||
+                  subscriptionQuery.data.subscription.status === 'CANCELLED'
+                    ? 'Renew Subscription'
+                    : 'Manage Subscription'}
+                </Link>
+              </Button>
+            </div>
+          )}
+
         <PageHeader
           title={`${activeMembership?.restaurantName ?? 'Restaurant'} Operations`}
           description="Live tenant revenue, active dine-in orders, kitchen status, and onboarding progress."

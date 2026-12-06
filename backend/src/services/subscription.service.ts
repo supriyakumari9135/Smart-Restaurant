@@ -21,7 +21,56 @@ import { notificationsService } from '../modules/notifications/notifications.ser
 import { AppError } from '../utils/AppError';
 import { runInTransaction } from '../utils/transaction';
 import { auditService } from './audit.service';
+import { menuCacheService } from './menuCache.service';
 import { OnlinePaymentProvider, paymentProviderService } from './paymentProvider.service';
+
+const REMINDER_STAGES = [
+  {
+    stage: '3_DAYS' as const,
+    daysMin: 2,
+    daysMax: 3,
+    title: 'Subscription Expires in 3 Days',
+    message:
+      'Your Smart Restaurant OS subscription will expire in 3 days. Renew now to continue uninterrupted restaurant operations.',
+  },
+  {
+    stage: '2_DAYS' as const,
+    daysMin: 1,
+    daysMax: 2,
+    title: 'Subscription Expires in 2 Days',
+    message:
+      'Your subscription expires in 2 days. Please renew your plan to avoid interruption.',
+  },
+  {
+    stage: '1_DAY' as const,
+    daysMin: 0,
+    daysMax: 1,
+    title: 'Subscription Expires Tomorrow',
+    message:
+      'Your subscription expires tomorrow. Renew now to keep QR ordering, kitchen operations and restaurant management active.',
+  },
+  {
+    stage: 'EXPIRY_DAY' as const,
+    daysMin: -Infinity,
+    daysMax: 0,
+    title: 'Subscription Expired Today',
+    message:
+      'Your subscription has expired today. Renew your subscription to restore restaurant ordering and operations.',
+  },
+] as const;
+
+type ReminderStageCode = (typeof REMINDER_STAGES)[number]['stage'];
+
+function computeNextReminderDate(expiryDate: Date | undefined, now: Date): Date | undefined {
+  if (!expiryDate || expiryDate.getTime() <= now.getTime()) {
+    return undefined;
+  }
+  const daysLeft = getDaysRemaining(expiryDate, now);
+  if (daysLeft > 3) return addDays(expiryDate, -3);
+  if (daysLeft > 2) return addDays(expiryDate, -2);
+  if (daysLeft > 1) return addDays(expiryDate, -1);
+  return expiryDate;
+}
 
 export const DEFAULT_INR_PLANS = [
   {
@@ -304,6 +353,69 @@ export const subscriptionService = {
     return this.getFreeTrialConfig();
   },
 
+  calculateExpiryDate(
+    startDate: Date,
+    options: { planCode: SubscriptionPlanCode; trialDays?: number }
+  ): Date {
+    if (options.planCode === 'TRIAL') {
+      return addDays(startDate, Math.max(1, options.trialDays ?? 14));
+    }
+    if (options.planCode === 'SIX_MONTHS') {
+      return addMonths(startDate, 6);
+    }
+    return addMonths(startDate, 1);
+  },
+
+  calculateRemainingDays(expiryDate?: Date | null, now = new Date()): number {
+    if (!expiryDate) return 0;
+    return getDaysRemaining(expiryDate, now);
+  },
+
+  async isRestaurantEligibleForFreeTrial(
+    restaurantId: mongoose.Types.ObjectId | string,
+    session?: ClientSession
+  ): Promise<boolean> {
+    const restObjId =
+      typeof restaurantId === 'string' ? new mongoose.Types.ObjectId(restaurantId) : restaurantId;
+
+    const existingForRestaurant = await Subscription.findOne({ restaurantId: restObjId })
+      .session(session ?? null)
+      .select('_id')
+      .lean();
+    if (existingForRestaurant) {
+      return false;
+    }
+
+    const restaurant = await Restaurant.findById(restObjId)
+      .session(session ?? null)
+      .select('ownerId')
+      .lean();
+    if (!restaurant?.ownerId) {
+      return true;
+    }
+
+    const ownerRestaurantIds = await Restaurant.find({ ownerId: restaurant.ownerId })
+      .session(session ?? null)
+      .distinct('_id');
+
+    if (ownerRestaurantIds.length === 0) {
+      return true;
+    }
+
+    const priorSubscriptionCount = await Subscription.countDocuments({
+      restaurantId: { $in: ownerRestaurantIds },
+    }).session(session ?? null);
+
+    return priorSubscriptionCount === 0;
+  },
+
+  async assignFreeTrial(
+    restaurantId: mongoose.Types.ObjectId | string,
+    session?: ClientSession
+  ) {
+    return this.assignInitialSubscriptionOnRegistration(restaurantId, session);
+  },
+
   async assignInitialSubscriptionOnRegistration(
     restaurantId: mongoose.Types.ObjectId | string,
     session?: ClientSession
@@ -312,10 +424,15 @@ export const subscriptionService = {
       typeof restaurantId === 'string' ? new mongoose.Types.ObjectId(restaurantId) : restaurantId;
     const settings = await this.getOrCreatePlatformSettings();
     const now = new Date();
+    const trialEnabled = settings.freeTrialEnabled ?? true;
+    const eligibleForTrial = trialEnabled
+      ? await this.isRestaurantEligibleForFreeTrial(restObjectId, session)
+      : false;
 
-    if (settings.freeTrialEnabled ?? true) {
+    if (trialEnabled && eligibleForTrial) {
       const trialDays = Math.max(1, settings.defaultTrialDays || 14);
-      const trialEndDate = addDays(now, trialDays);
+      const trialEndDate = this.calculateExpiryDate(now, { planCode: 'TRIAL', trialDays });
+      const billingPeriodKey = `trial:${now.toISOString()}`;
       const [sub] = await Subscription.create(
         [
           {
@@ -329,10 +446,15 @@ export const subscriptionService = {
             billingCycle: 'TRIAL',
             status: 'TRIALING',
             startDate: now,
+            activatedAt: now,
             expiryDate: trialEndDate,
             endDate: trialEndDate,
             trialStartDate: now,
             trialEndDate,
+            paymentStatus: 'SUCCESS',
+            billingPeriodKey,
+            sentReminderKeys: [],
+            nextReminderDate: computeNextReminderDate(trialEndDate, now),
             autoRenew: false,
             notes: `Auto-assigned ${trialDays}-day free trial on registration.`,
           },
@@ -355,10 +477,24 @@ export const subscriptionService = {
         session ? { session } : undefined
       );
 
+      if (!session) {
+        await notificationsService.create({
+          restaurantId: restObjectId.toString(),
+          targetRoles: ['OWNER'],
+          type: 'SUBSCRIPTION_TRIAL_ACTIVATED',
+          title: `Free Trial Activated (${trialDays} Days)`,
+          message: `Your ${trialDays}-day Smart Restaurant OS free trial is active until ${trialEndDate.toISOString().slice(0, 10)}.`,
+          targetType: 'Subscription',
+          targetId: sub._id.toString(),
+          deduplicationKey: `${sub._id.toString()}:TRIAL_ACTIVATED:${billingPeriodKey}`,
+        });
+      }
+
+      menuCacheService.invalidateRestaurant(restObjectId.toString());
       return sub;
     }
 
-    // Free trials disabled -> do NOT create an active trial; direct owner to pick a paid plan
+    // Free trials disabled or owner already used trial -> require paid subscription before operations
     const [sub] = await Subscription.create(
       [
         {
@@ -374,8 +510,13 @@ export const subscriptionService = {
           startDate: now,
           expiryDate: now,
           endDate: now,
+          paymentStatus: 'PENDING',
+          billingPeriodKey: `pending:${now.toISOString()}`,
+          sentReminderKeys: [],
           autoRenew: false,
-          notes: 'Free trials disabled; owner must subscribe to Monthly or 6-Month plan.',
+          notes: trialEnabled
+            ? 'Free trial already used by owner account; paid Monthly or 6-Month plan required.'
+            : 'Free trials disabled; owner must subscribe to Monthly or 6-Month plan.',
         },
       ],
       session ? { session } : undefined
@@ -396,7 +537,149 @@ export const subscriptionService = {
       session ? { session } : undefined
     );
 
+    menuCacheService.invalidateRestaurant(restObjectId.toString());
     return sub;
+  },
+
+  async sendExpiryRemindersForSubscription(
+    subscription: ISubscription,
+    now = new Date()
+  ): Promise<ReminderStageCode | null> {
+    if (subscription.status === 'CANCELLED' || subscription.status === 'PAST_DUE') {
+      return null;
+    }
+
+    const expiryDate =
+      subscription.status === 'TRIALING'
+        ? subscription.trialEndDate ?? subscription.expiryDate ?? subscription.endDate
+        : subscription.expiryDate ?? subscription.endDate;
+
+    if (!expiryDate) return null;
+
+    // Do not send expiry-day warning for unactivated placeholder when trials were disabled at signup
+    if (subscription.planCode !== 'TRIAL' && !subscription.activatedAt && subscription.amount === 0) {
+      return null;
+    }
+
+    const diffMs = expiryDate.getTime() - now.getTime();
+    const exactDaysLeft = diffMs / (24 * 60 * 60 * 1000);
+
+    let matchedStage: (typeof REMINDER_STAGES)[number] | null = null;
+    if (diffMs <= 0) {
+      matchedStage = REMINDER_STAGES[3]; // EXPIRY_DAY
+    } else if (exactDaysLeft <= 1) {
+      matchedStage = REMINDER_STAGES[2]; // 1_DAY
+    } else if (exactDaysLeft <= 2) {
+      matchedStage = REMINDER_STAGES[1]; // 2_DAYS
+    } else if (exactDaysLeft <= 3) {
+      matchedStage = REMINDER_STAGES[0]; // 3_DAYS
+    }
+
+    if (!matchedStage) {
+      return null;
+    }
+
+    const periodKey =
+      subscription.billingPeriodKey ||
+      `${subscription.planCode}:${subscription.startDate?.toISOString() ?? 'init'}`;
+    const dedupKey = `${subscription._id.toString()}:${matchedStage.stage}:${periodKey}`;
+
+    if (subscription.sentReminderKeys?.includes(dedupKey)) {
+      return null;
+    }
+
+    const claimed = await Subscription.findOneAndUpdate(
+      { _id: subscription._id, sentReminderKeys: { $ne: dedupKey } },
+      {
+        $addToSet: { sentReminderKeys: dedupKey },
+        $set: {
+          lastReminderSentAt: now,
+          nextReminderDate: computeNextReminderDate(expiryDate, now),
+          ...(matchedStage.stage === 'EXPIRY_DAY' ? { expiryNotifiedAt: now } : {}),
+        },
+      },
+      { new: true }
+    );
+
+    if (!claimed) {
+      return null;
+    }
+
+    subscription.sentReminderKeys = claimed.sentReminderKeys;
+    subscription.lastReminderSentAt = claimed.lastReminderSentAt;
+    subscription.nextReminderDate = claimed.nextReminderDate;
+    subscription.expiryNotifiedAt = claimed.expiryNotifiedAt;
+
+    await notificationsService.create({
+      restaurantId: subscription.restaurantId.toString(),
+      targetRoles: ['OWNER'],
+      type:
+        matchedStage.stage === 'EXPIRY_DAY'
+          ? 'SUBSCRIPTION_EXPIRED'
+          : 'SUBSCRIPTION_EXPIRING_REMINDER',
+      title: matchedStage.title,
+      message: matchedStage.message,
+      targetType: 'Subscription',
+      targetId: subscription._id.toString(),
+      deduplicationKey: dedupKey,
+    });
+
+    return matchedStage.stage;
+  },
+
+  async sendExpiryReminders(now = new Date()) {
+    const windowEnd = addDays(now, 3);
+    const candidates = await Subscription.find({
+      status: { $in: ['TRIALING', 'ACTIVE', 'EXPIRING'] },
+      $or: [
+        { expiryDate: { $lte: windowEnd } },
+        { endDate: { $lte: windowEnd } },
+        { trialEndDate: { $lte: windowEnd } },
+      ],
+    })
+      .limit(500)
+      .exec();
+
+    let remindersSent = 0;
+    for (const sub of candidates) {
+      const synced = await this.syncSubscriptionLifecycle(sub, now);
+      const sentStage = synced.sentReminderKeys?.length
+        ? synced.sentReminderKeys[synced.sentReminderKeys.length - 1]
+        : null;
+      if (sentStage && synced.lastReminderSentAt?.getTime() === now.getTime()) {
+        remindersSent += 1;
+      }
+    }
+    return { scanned: candidates.length, remindersSent };
+  },
+
+  async runLifecycleAndReminderJob(now = new Date()) {
+    const candidates = await Subscription.find({
+      status: { $in: ['TRIALING', 'ACTIVE', 'EXPIRING'] },
+    })
+      .limit(500)
+      .exec();
+
+    let expiredCount = 0;
+    let remindersSent = 0;
+
+    for (const sub of candidates) {
+      const previousStatus = sub.status;
+      const synced = await this.syncSubscriptionLifecycle(sub, now);
+      if (previousStatus !== 'EXPIRED' && synced.status === 'EXPIRED') {
+        expiredCount += 1;
+      }
+      if (synced.lastReminderSentAt && synced.lastReminderSentAt.getTime() === now.getTime()) {
+        remindersSent += 1;
+      }
+    }
+
+    return {
+      processed: candidates.length,
+      expiredCount,
+      remindersSent,
+      ranAt: now.toISOString(),
+    };
   },
 
   async syncSubscriptionLifecycle(
@@ -404,33 +687,24 @@ export const subscriptionService = {
     now = new Date()
   ): Promise<ISubscription> {
     const settings = await this.getOrCreatePlatformSettings();
-    const expiringSoonDays = settings.expiringSoonDays ?? 5;
+    const expiringSoonDays = Math.min(settings.expiringSoonDays ?? 5, 5);
     const expiryDate =
       subscription.status === 'TRIALING'
         ? subscription.trialEndDate ?? subscription.expiryDate ?? subscription.endDate
         : subscription.expiryDate ?? subscription.endDate;
 
     let nextStatus = subscription.status;
-    let shouldNotifyExpiry = false;
 
     if (subscription.status === 'TRIALING' && expiryDate) {
-      if (expiryDate.getTime() < now.getTime()) {
+      if (expiryDate.getTime() <= now.getTime()) {
         nextStatus = 'EXPIRED';
-        if (!subscription.expiryNotifiedAt) {
-          shouldNotifyExpiry = true;
-          subscription.expiryNotifiedAt = now;
-        }
       }
     } else if (
       (subscription.status === 'ACTIVE' || subscription.status === 'EXPIRING') &&
       expiryDate
     ) {
-      if (expiryDate.getTime() < now.getTime()) {
+      if (expiryDate.getTime() <= now.getTime()) {
         nextStatus = 'EXPIRED';
-        if (!subscription.expiryNotifiedAt) {
-          shouldNotifyExpiry = true;
-          subscription.expiryNotifiedAt = now;
-        }
       } else if (expiryDate.getTime() <= addDays(now, expiringSoonDays).getTime()) {
         nextStatus = 'EXPIRING';
       } else {
@@ -438,8 +712,12 @@ export const subscriptionService = {
       }
     }
 
-    if (nextStatus !== subscription.status || shouldNotifyExpiry) {
+    const nextReminder = computeNextReminderDate(expiryDate, now);
+    const statusChanged = nextStatus !== subscription.status;
+
+    if (statusChanged) {
       subscription.status = nextStatus;
+      subscription.nextReminderDate = nextReminder;
       await subscription.save();
 
       await Restaurant.findByIdAndUpdate(subscription.restaurantId, {
@@ -448,25 +726,10 @@ export const subscriptionService = {
           'subscription.expiryDate': expiryDate,
         },
       });
+      menuCacheService.invalidateRestaurant(subscription.restaurantId.toString());
     }
 
-    if (shouldNotifyExpiry) {
-      await notificationsService.create({
-        restaurantId: subscription.restaurantId.toString(),
-        targetRoles: ['OWNER'],
-        type: 'SUBSCRIPTION_EXPIRED',
-        title:
-          subscription.planCode === 'TRIAL'
-            ? 'Your Free Trial Has Ended'
-            : 'Your Restaurant Subscription Has Expired',
-        message:
-          subscription.planCode === 'TRIAL'
-            ? 'Your free trial has ended. Subscribe to Monthly Plan (₹299) or 6-Month Plan (₹1,194) to continue.'
-            : 'Your paid subscription has expired. Renew your plan to restore full platform operations.',
-        targetType: 'Subscription',
-        targetId: subscription._id.toString(),
-      });
-    }
+    await this.sendExpiryRemindersForSubscription(subscription, now);
 
     return subscription;
   },
@@ -479,6 +742,86 @@ export const subscriptionService = {
       sub = await this.assignInitialSubscriptionOnRegistration(restObjectId);
     }
     return this.syncSubscriptionLifecycle(sub);
+  },
+
+  async getRestaurantSubscription(restaurantId: string) {
+    return this.getOrInitRestaurantSubscription(restaurantId);
+  },
+
+  async getSubscriptionStatus(restaurantId: string) {
+    const sub = await this.getOrInitRestaurantSubscription(restaurantId);
+    const now = new Date();
+    const expiryDate = sub.expiryDate ?? sub.endDate ?? sub.trialEndDate;
+    const daysRemaining = this.calculateRemainingDays(expiryDate, now);
+    const isAllowed =
+      sub.status === 'TRIALING' ||
+      sub.status === 'ACTIVE' ||
+      sub.status === 'EXPIRING' ||
+      sub.status === 'GRACE_PERIOD';
+
+    return {
+      status: sub.status,
+      planCode: sub.planCode,
+      planName: sub.planName,
+      expiryDate: expiryDate ?? null,
+      daysRemaining,
+      isAllowed,
+      isExpired: !isAllowed,
+      paymentStatus: sub.paymentStatus,
+    };
+  },
+
+  async checkSubscriptionAccess(restaurantId: string) {
+    const statusInfo = await this.getSubscriptionStatus(restaurantId);
+    if (statusInfo.isAllowed) {
+      return {
+        allowed: true as const,
+        ...statusInfo,
+      };
+    }
+
+    const message =
+      statusInfo.status === 'CANCELLED'
+        ? 'Restaurant subscription has been cancelled. Renew your plan to resume ordering and operations.'
+        : statusInfo.status === 'PAST_DUE'
+          ? 'Restaurant subscription payment is past due. Complete payment to restore operations.'
+          : 'Your Smart Restaurant OS subscription or free trial has expired. Subscribe to Monthly (₹299) or 6-Month (₹1,194) plan to resume ordering and operations.';
+
+    return {
+      allowed: false as const,
+      code: 'SUBSCRIPTION_EXPIRED',
+      message,
+      ...statusInfo,
+    };
+  },
+
+  async assertSubscriptionAccess(restaurantId: string): Promise<void> {
+    const access = await this.checkSubscriptionAccess(restaurantId);
+    if (!access.allowed) {
+      throw new AppError(access.message, HTTP_STATUS.FORBIDDEN, access.code);
+    }
+  },
+
+  async expireSubscription(restaurantId: string, reason = 'Subscription expired') {
+    const restObjId = new mongoose.Types.ObjectId(restaurantId);
+    const sub = await this.getOrInitRestaurantSubscription(restaurantId);
+    const now = new Date();
+
+    sub.status = 'EXPIRED';
+    sub.expiryDate = sub.expiryDate && sub.expiryDate.getTime() < now.getTime() ? sub.expiryDate : now;
+    sub.endDate = sub.expiryDate;
+    sub.notes = reason;
+    await sub.save();
+
+    await Restaurant.findByIdAndUpdate(restObjId, {
+      $set: {
+        'subscription.status': 'EXPIRED',
+        'subscription.expiryDate': sub.expiryDate,
+      },
+    });
+    menuCacheService.invalidateRestaurant(restaurantId);
+    await this.sendExpiryRemindersForSubscription(sub, now);
+    return sub;
   },
 
   async getRestaurantSubscriptionSummary(restaurantId: string) {
@@ -505,7 +848,9 @@ export const subscriptionService = {
     } else if (sub.status === 'EXPIRED' && sub.planCode === 'TRIAL') {
       bannerMessage = 'Your free trial has ended. Subscribe to continue using the platform.';
     } else if (sub.status === 'EXPIRED') {
-      bannerMessage = 'Your subscription has expired. Subscribe or renew to continue using all features.';
+      bannerMessage = 'Your subscription has ended. Subscribe or renew to continue using all features.';
+    } else if (sub.status === 'CANCELLED') {
+      bannerMessage = 'Your subscription has ended. Subscribe to a plan to restore ordering and restaurant operations.';
     } else if (sub.status === 'EXPIRING') {
       bannerMessage = `Your subscription expires in ${daysRemaining} day(s). Renew early to avoid interruption.`;
     }
@@ -689,7 +1034,10 @@ export const subscriptionService = {
 
       const startDate = isActiveRenewal && sub ? sub.startDate : now;
       const baseForExpiry = isActiveRenewal ? currentExpiry! : now;
-      const newExpiry = addMonths(baseForExpiry, plan.billingDurationMonths);
+      const newExpiry = this.calculateExpiryDate(baseForExpiry, {
+        planCode: plan.code,
+      });
+      const periodKey = `paid:${payment._id.toString()}:${newExpiry.toISOString()}`;
 
       sub = await Subscription.findOneAndUpdate(
         { restaurantId: payment.restaurantId },
@@ -705,9 +1053,17 @@ export const subscriptionService = {
             billingCycle: plan.billingInterval,
             status: 'ACTIVE',
             startDate,
+            activatedAt: now,
             expiryDate: newExpiry,
             endDate: newExpiry,
             paymentReference: params.providerPaymentId,
+            paymentStatus: 'SUCCESS',
+            lastPaymentId: payment._id,
+            billingPeriodKey: periodKey,
+            sentReminderKeys: [],
+            nextReminderDate: computeNextReminderDate(newExpiry, now),
+            cancelledAt: undefined,
+            cancellationReason: undefined,
             expiryNotifiedAt: undefined,
           },
         },
@@ -741,6 +1097,17 @@ export const subscriptionService = {
     });
 
     if (!result.deduplicated) {
+      menuCacheService.invalidateRestaurant(result.payment.restaurantId.toString());
+      await notificationsService.create({
+        restaurantId: result.payment.restaurantId.toString(),
+        targetRoles: ['OWNER'],
+        type: 'SUBSCRIPTION_ACTIVATED',
+        title: `${result.payment.planName} Activated`,
+        message: `Your ${result.payment.planName} (₹${result.payment.amount}) is now active.`,
+        targetType: 'Subscription',
+        targetId: result.subscription?._id.toString(),
+        deduplicationKey: `paid-act:${result.payment._id.toString()}`,
+      });
       await auditService.record({
         actorUserId: params.actorUserId ?? result.payment.createdBy?.toString(),
         restaurantId: result.payment.restaurantId,
@@ -791,9 +1158,11 @@ export const subscriptionService = {
     });
 
     if (!isValid) {
-      payment.status = 'FAILED';
-      payment.failureReason = 'Signature verification failed';
-      await payment.save();
+      await this.handleFailedPayment({
+        payment,
+        reason: 'Signature verification failed',
+        actorUserId: params.actorUserId,
+      });
       throw new AppError(
         'Invalid payment signature. Subscription was not activated.',
         HTTP_STATUS.BAD_REQUEST,
@@ -813,6 +1182,104 @@ export const subscriptionService = {
       payment: serializeSubscriptionPayment(settled.payment),
       subscription: settled.subscription,
     };
+  },
+
+  async activatePaidSubscription(params: {
+    payment: ISubscriptionPayment;
+    providerPaymentId: string;
+    providerSignature?: string;
+    webhookEventId?: string;
+    actorUserId?: string;
+  }) {
+    return this.applyVerifiedPaidActivation(params);
+  },
+
+  async renewSubscription(params: {
+    restaurantId: string;
+    planCode: ActivePaidPlanCode;
+    provider: OnlinePaymentProvider;
+    actorUserId: string;
+    idempotencyKey?: string;
+  }) {
+    return this.createSubscriptionCheckoutOrder(params);
+  },
+
+  async processSubscriptionPayment(params: {
+    restaurantId: string;
+    provider: OnlinePaymentProvider;
+    providerOrderId: string;
+    providerPaymentId: string;
+    providerSignature: string;
+    actorUserId: string;
+  }) {
+    return this.verifySubscriptionPayment(params);
+  },
+
+  async handleFailedPayment(params: {
+    payment: ISubscriptionPayment;
+    reason: string;
+    webhookEventId?: string;
+    actorUserId?: string;
+  }) {
+    if (params.payment.status !== 'PAID') {
+      params.payment.status = 'FAILED';
+      params.payment.failureReason = params.reason;
+    }
+    if (
+      params.webhookEventId &&
+      !params.payment.processedWebhookEventIds.includes(params.webhookEventId)
+    ) {
+      params.payment.processedWebhookEventIds.push(params.webhookEventId);
+    }
+    await params.payment.save();
+
+    await Subscription.findOneAndUpdate(
+      { restaurantId: params.payment.restaurantId },
+      {
+        $set: {
+          paymentStatus: 'FAILED',
+          lastPaymentId: params.payment._id,
+        },
+      }
+    );
+
+    await notificationsService.create({
+      restaurantId: params.payment.restaurantId.toString(),
+      targetRoles: ['OWNER'],
+      type: 'SUBSCRIPTION_PAYMENT_FAILED',
+      title: 'Subscription Payment Failed',
+      message: `Payment of ₹${params.payment.amount} for ${params.payment.planName} failed (${params.reason}). Your subscription was not activated.`,
+      targetType: 'SubscriptionPayment',
+      targetId: params.payment._id.toString(),
+      deduplicationKey: `sub-fail:${params.payment._id.toString()}:${params.webhookEventId ?? 'client'}`,
+    });
+
+    await auditService.record({
+      actorUserId: params.actorUserId ?? params.payment.createdBy?.toString(),
+      restaurantId: params.payment.restaurantId,
+      action: 'subscription.payment_failed',
+      targetType: 'SubscriptionPayment',
+      targetId: params.payment._id,
+      metadata: {
+        planCode: params.payment.planCode,
+        amount: params.payment.amount,
+        provider: params.payment.provider,
+        reason: params.reason,
+      },
+    });
+
+    return params.payment;
+  },
+
+  async handlePaymentWebhook(params: {
+    provider: OnlinePaymentProvider;
+    rawBody: string;
+    signatureHeader?: string;
+    timestampHeader?: string;
+    eventId?: string;
+    payload: Record<string, unknown>;
+  }) {
+    return this.handleSubscriptionWebhook(params);
   },
 
   async handleSubscriptionWebhook(params: {
@@ -870,12 +1337,11 @@ export const subscriptionService = {
       eventType.toLowerCase().includes('fail') || eventType.toUpperCase() === 'PAYMENT_FAILED_WEBHOOK';
 
     if (isFailed) {
-      if (payment.status !== 'PAID') {
-        payment.status = 'FAILED';
-        payment.failureReason = `Gateway reported failure (${eventType})`;
-      }
-      payment.processedWebhookEventIds.push(webhookEventId);
-      await payment.save();
+      await this.handleFailedPayment({
+        payment,
+        reason: `Gateway reported failure (${eventType})`,
+        webhookEventId,
+      });
       return {
         handled: true,
         deduplicated: false,
@@ -985,9 +1451,16 @@ export const subscriptionService = {
                 : 'MONTHLY',
           status,
           startDate: now,
+          activatedAt: now,
           expiryDate,
           endDate: expiryDate,
           ...(isTrial ? { trialStartDate: now, trialEndDate: expiryDate } : {}),
+          paymentStatus: 'SUCCESS',
+          billingPeriodKey: `manual:${now.toISOString()}`,
+          sentReminderKeys: [],
+          nextReminderDate: computeNextReminderDate(expiryDate, now),
+          cancelledAt: undefined,
+          cancellationReason: undefined,
           assignedBy: new mongoose.Types.ObjectId(params.actorUserId),
           notes: params.notes,
           expiryNotifiedAt: undefined,
@@ -995,6 +1468,7 @@ export const subscriptionService = {
       },
       { upsert: true, new: true }
     );
+    menuCacheService.invalidateRestaurant(params.restaurantId);
 
     restaurant.subscription = {
       plan: params.planCode,
@@ -1048,10 +1522,14 @@ export const subscriptionService = {
     sub.trialEndDate = newExpiry;
     sub.expiryDate = newExpiry;
     sub.endDate = newExpiry;
+    sub.billingPeriodKey = `trial-ext:${newExpiry.toISOString()}`;
+    sub.sentReminderKeys = [];
+    sub.nextReminderDate = computeNextReminderDate(newExpiry, new Date());
     sub.expiryNotifiedAt = undefined;
     sub.notes = `Trial extended by ${params.extraDays} day(s): ${params.reason}`;
     sub.assignedBy = new mongoose.Types.ObjectId(params.actorUserId);
     await sub.save();
+    menuCacheService.invalidateRestaurant(params.restaurantId);
 
     await Restaurant.findByIdAndUpdate(restObjId, {
       $set: {
@@ -1099,10 +1577,14 @@ export const subscriptionService = {
     sub.status = 'ACTIVE';
     sub.expiryDate = newExpiry;
     sub.endDate = newExpiry;
+    sub.billingPeriodKey = `paid-ext:${newExpiry.toISOString()}`;
+    sub.sentReminderKeys = [];
+    sub.nextReminderDate = computeNextReminderDate(newExpiry, new Date());
     sub.expiryNotifiedAt = undefined;
     sub.notes = `Subscription extended by ${params.extraDays} day(s): ${params.reason}`;
     sub.assignedBy = new mongoose.Types.ObjectId(params.actorUserId);
     await sub.save();
+    menuCacheService.invalidateRestaurant(params.restaurantId);
 
     await Restaurant.findByIdAndUpdate(restObjId, {
       $set: {
@@ -1128,6 +1610,15 @@ export const subscriptionService = {
     return sub;
   },
 
+  async extendSubscription(params: {
+    restaurantId: string;
+    extraDays: number;
+    reason: string;
+    actorUserId: string;
+  }) {
+    return this.extendPaidSubscription(params);
+  },
+
   async cancelSubscription(params: {
     restaurantId: string;
     reason: string;
@@ -1140,9 +1631,11 @@ export const subscriptionService = {
     sub.status = 'CANCELLED';
     sub.autoRenew = false;
     sub.cancelledAt = now;
+    sub.nextReminderDate = undefined;
     sub.cancellationReason = params.reason;
     sub.notes = `Cancelled: ${params.reason}`;
     await sub.save();
+    menuCacheService.invalidateRestaurant(params.restaurantId);
 
     await Restaurant.findByIdAndUpdate(restObjId, {
       $set: {

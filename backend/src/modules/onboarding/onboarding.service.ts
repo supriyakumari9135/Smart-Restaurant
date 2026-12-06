@@ -10,6 +10,7 @@ import { auditService } from '../../services/audit.service';
 import { subscriptionService } from '../../services/subscription.service';
 import { AppError } from '../../utils/AppError';
 import { runInTransaction } from '../../utils/transaction';
+import { notificationsService } from '../notifications/notifications.service';
 import { RequestClientMeta, authService } from '../auth/auth.service';
 import {
   CreateOnboardingRestaurantInput,
@@ -128,19 +129,43 @@ export const onboardingService = {
         session ? { session } : undefined
       );
 
-      await subscriptionService.assignInitialSubscriptionOnRegistration(restaurant._id, session);
+      const sub = await subscriptionService.assignInitialSubscriptionOnRegistration(
+        restaurant._id,
+        session
+      );
 
-      return restaurant;
+      return { restaurant, sub };
     });
+
+    if (createdRestaurant.sub.status === 'TRIALING') {
+      const trialDays = Math.max(
+        1,
+        Math.ceil(
+          ((createdRestaurant.sub.trialEndDate?.getTime() ?? Date.now()) -
+            (createdRestaurant.sub.trialStartDate?.getTime() ?? Date.now())) /
+            (24 * 60 * 60 * 1000)
+        )
+      );
+      await notificationsService.create({
+        restaurantId: createdRestaurant.restaurant._id.toString(),
+        targetRoles: ['OWNER'],
+        type: 'SUBSCRIPTION_TRIAL_ACTIVATED',
+        title: `Free Trial Activated (${trialDays} Days)`,
+        message: `Your ${trialDays}-day Smart Restaurant OS free trial is active. Enjoy full platform access.`,
+        targetType: 'Subscription',
+        targetId: createdRestaurant.sub._id.toString(),
+        deduplicationKey: `${createdRestaurant.sub._id.toString()}:TRIAL_ACTIVATED:${createdRestaurant.sub.billingPeriodKey ?? 'init'}`,
+      });
+    }
 
     await auditService.record({
       actorUserId: user._id,
-      restaurantId: createdRestaurant._id,
+      restaurantId: createdRestaurant.restaurant._id,
       action: 'restaurant.onboarded',
       targetType: 'Restaurant',
-      targetId: createdRestaurant._id,
+      targetId: createdRestaurant.restaurant._id,
       metadata: {
-        slug: createdRestaurant.slug,
+        slug: createdRestaurant.restaurant.slug,
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       },
@@ -148,12 +173,12 @@ export const onboardingService = {
 
     const sessionResult = await authService.issueSessionForExistingUser(
       user,
-      createdRestaurant._id.toString(),
+      createdRestaurant.restaurant._id.toString(),
       meta
     );
 
     return {
-      restaurant: createdRestaurant,
+      restaurant: createdRestaurant.restaurant,
       session: sessionResult,
     };
   },

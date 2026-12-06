@@ -10,6 +10,7 @@ export interface INotification extends Document {
   message: string;
   targetType?: string;
   targetId?: string;
+  deduplicationKey?: string;
   isRead: boolean;
   readAt?: Date;
   createdAt: Date;
@@ -25,6 +26,7 @@ const notificationSchema = new Schema<INotification>(
     message: { type: String, required: true, trim: true, maxlength: 400 },
     targetType: { type: String, trim: true, maxlength: 60 },
     targetId: { type: String, trim: true, maxlength: 80 },
+    deduplicationKey: { type: String, trim: true, maxlength: 180 },
     isRead: { type: Boolean, default: false, required: true },
     readAt: { type: Date },
   },
@@ -36,6 +38,7 @@ const notificationSchema = new Schema<INotification>(
 
 notificationSchema.index({ restaurantId: 1, createdAt: -1 });
 notificationSchema.index({ restaurantId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ deduplicationKey: 1 }, { unique: true, sparse: true });
 // Automatically expire old notifications after 60 days
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 24 * 60 * 60 });
 

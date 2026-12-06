@@ -163,7 +163,11 @@ export default function CustomerQrOrderingPage() {
   );
 
   let checkoutDisabledReason: string | undefined;
-  if (!session.isValid) {
+  if (ordering.subscriptionActive === false) {
+    checkoutDisabledReason =
+      ordering.subscriptionMessage ||
+      'Online ordering is temporarily unavailable for this restaurant.';
+  } else if (!session.isValid) {
     checkoutDisabledReason =
       session.status === 'EXPIRED'
         ? 'Your table dining session has expired. Ask a waiter to reopen your table.'

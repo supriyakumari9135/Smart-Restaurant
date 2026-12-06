@@ -52,6 +52,8 @@ export interface PublicQrOrderingContext {
     dineInEnabled: boolean;
     menuPublished: boolean;
     estimatedPreparationTime: number;
+    subscriptionActive?: boolean;
+    subscriptionMessage?: string | null;
     canAcceptOrders: boolean;
     qrOrderingReady: boolean;
     canPlaceOrder: boolean;

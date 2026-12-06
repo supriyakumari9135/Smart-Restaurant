@@ -1,7 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Building2, Lock, Mail, Phone, User } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Phone,
+  User,
+} from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { ErrorState } from '@/components/common/error-state';
@@ -28,22 +38,50 @@ function AcceptInvitationForm({
   const [phone, setPhone] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
+  const [showPassword, setShowPassword] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   const signedInAsMatchingUser =
     isAuthenticated && user?.email.toLowerCase() === invitation.email.toLowerCase();
 
+  const passwordChecks = [
+    { label: '8+ chars', ok: password.length >= 8 },
+    { label: 'Uppercase (A-Z)', ok: /[A-Z]/.test(password) },
+    { label: 'Lowercase (a-z)', ok: /[a-z]/.test(password) },
+    { label: 'Number (0-9)', ok: /[0-9]/.test(password) },
+    { label: 'Symbol (!@#$...)', ok: /[^A-Za-z0-9]/.test(password) },
+  ];
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSubmitError(null);
+
+    if (!invitation.existingAccount) {
+      if (name.trim().length < 2) {
+        setSubmitError('Please enter your full name (at least 2 characters).');
+        return;
+      }
+      const failedCheck = passwordChecks.find((c) => !c.ok);
+      if (failedCheck) {
+        setSubmitError(
+          'Password must be at least 8 characters and include uppercase, lowercase, number, and symbol.'
+        );
+        return;
+      }
+      if (password !== confirmPassword) {
+        setSubmitError('Passwords do not match.');
+        return;
+      }
+    }
+
     setSubmitting(true);
 
     try {
       const session = await staffService.acceptInvitation({
         token,
-        name: invitation.existingAccount ? undefined : name,
-        phone: invitation.existingAccount ? undefined : phone || undefined,
+        name: invitation.existingAccount ? undefined : name.trim(),
+        phone: invitation.existingAccount ? undefined : phone.trim() || undefined,
         password: signedInAsMatchingUser ? undefined : password,
         confirmPassword: invitation.existingAccount ? undefined : confirmPassword,
       });
@@ -133,21 +171,46 @@ function AcceptInvitationForm({
           )}
 
           {!signedInAsMatchingUser && (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <label className="text-xs font-semibold text-[#111827]">
                 {invitation.existingAccount ? 'Enter Your Account Password' : 'Create Password'}
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" />
                 <Input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 8 chars, mixed case + symbol"
-                  className="pl-10"
+                  className="pl-10 pr-10"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-3 text-[#64748B] hover:text-[#111827]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
+              {!invitation.existingAccount && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {passwordChecks.map((check) => (
+                    <span
+                      key={check.label}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        check.ok
+                          ? 'border-emerald-200 bg-emerald-50 text-[#059669]'
+                          : 'border-[#E5E7EB] bg-[#F8FAFC] text-[#64748B]'
+                      }`}
+                    >
+                      {check.ok && <Check className="h-3 w-3" />}
+                      {check.label}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -155,7 +218,7 @@ function AcceptInvitationForm({
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-[#111827]">Confirm Password</label>
               <Input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

@@ -4,6 +4,7 @@ import { SOCKET_EVENTS } from '../../constants/socketEvents';
 import { KitchenPriority, Order } from '../../models/order.model';
 import { auditService } from '../../services/audit.service';
 import { realtimeService } from '../../services/realtime.service';
+import { subscriptionService } from '../../services/subscription.service';
 import { AppError } from '../../utils/AppError';
 import { assertValidObjectId } from '../../utils/sanitize';
 import { ordersService, serializeStaffOrder } from '../orders/orders.service';
@@ -43,6 +44,7 @@ export const kitchenService = {
 
   async acceptOrder(params: { restaurantId: string; orderId: string; actorUserId: string }) {
     assertValidObjectId(params.orderId, 'orderId');
+    await subscriptionService.assertSubscriptionAccess(params.restaurantId);
     const order = await Order.findOne({
       _id: new mongoose.Types.ObjectId(params.orderId),
       restaurantId: new mongoose.Types.ObjectId(params.restaurantId),
@@ -91,6 +93,7 @@ export const kitchenService = {
     orderId: string;
     actorUserId: string;
   }) {
+    await subscriptionService.assertSubscriptionAccess(params.restaurantId);
     return ordersService.transitionOrderStatus({
       restaurantId: params.restaurantId,
       orderId: params.orderId,
@@ -101,6 +104,7 @@ export const kitchenService = {
   },
 
   async markReady(params: { restaurantId: string; orderId: string; actorUserId: string }) {
+    await subscriptionService.assertSubscriptionAccess(params.restaurantId);
     return ordersService.transitionOrderStatus({
       restaurantId: params.restaurantId,
       orderId: params.orderId,

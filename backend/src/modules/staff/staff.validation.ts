@@ -25,7 +25,7 @@ export const acceptInvitationSchema = z
   .object({
     token: z.string().trim().min(16, 'Invitation token is required'),
     name: z.string().trim().min(2).max(120).optional(),
-    phone: z.string().trim().min(7).max(25).optional(),
+    phone: z.string().trim().min(7).max(25).optional().or(z.literal('')),
     password: z.string().optional(),
     confirmPassword: z.string().optional(),
   })

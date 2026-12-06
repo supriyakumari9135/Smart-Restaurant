@@ -13,17 +13,37 @@ export const notificationsService = {
     message: string;
     targetType?: string;
     targetId?: string;
+    deduplicationKey?: string;
   }) {
     const restObjectId = new mongoose.Types.ObjectId(String(params.restaurantId));
-    const doc = await Notification.create({
-      restaurantId: restObjectId,
-      targetRoles: params.targetRoles ?? ['OWNER', 'MANAGER'],
-      type: params.type,
-      title: params.title,
-      message: params.message,
-      targetType: params.targetType,
-      targetId: params.targetId,
-    });
+
+    if (params.deduplicationKey) {
+      const existing = await Notification.findOne({
+        deduplicationKey: params.deduplicationKey,
+      }).lean();
+      if (existing) {
+        return existing;
+      }
+    }
+
+    let doc;
+    try {
+      doc = await Notification.create({
+        restaurantId: restObjectId,
+        targetRoles: params.targetRoles ?? ['OWNER', 'MANAGER'],
+        type: params.type,
+        title: params.title,
+        message: params.message,
+        targetType: params.targetType,
+        targetId: params.targetId,
+        ...(params.deduplicationKey ? { deduplicationKey: params.deduplicationKey } : {}),
+      });
+    } catch (err: unknown) {
+      if ((err as { code?: number })?.code === 11000 && params.deduplicationKey) {
+        return Notification.findOne({ deduplicationKey: params.deduplicationKey }).lean();
+      }
+      throw err;
+    }
 
     realtimeService.emitToRestaurant(restObjectId.toString(), SOCKET_EVENTS.NOTIFICATION_CREATED, {
       notification: {

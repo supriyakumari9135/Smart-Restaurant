@@ -29,11 +29,23 @@ export class ApiClientError extends Error {
 
 export function extractApiErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
+    if (error.details && error.details.length > 0) {
+      const detailMessages = error.details.map((d) => d.message).filter(Boolean);
+      if (detailMessages.length > 0) {
+        return detailMessages.join(' · ');
+      }
+    }
     return error.message;
   }
 
   if (error instanceof AxiosError) {
     const payload = error.response?.data as ApiResponse<unknown> | undefined;
+    if (payload?.error?.details && payload.error.details.length > 0) {
+      const detailMessages = payload.error.details.map((d) => d.message).filter(Boolean);
+      if (detailMessages.length > 0) {
+        return detailMessages.join(' · ');
+      }
+    }
     if (payload?.message) {
       return payload.message;
     }

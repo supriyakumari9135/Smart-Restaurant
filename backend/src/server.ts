@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { closeSocketServer, initializeSocketServer } from './config/socket';
+import { startSubscriptionScheduler, stopSubscriptionScheduler } from './jobs/subscriptionScheduler';
 import { logger } from './utils/logger';
 
 let httpServer: http.Server | null = null;
@@ -23,6 +24,7 @@ async function shutdown(signal: string): Promise<void> {
   forceExitTimer.unref();
 
   try {
+    stopSubscriptionScheduler();
     await closeSocketServer();
 
     if (httpServer) {
@@ -70,6 +72,7 @@ async function bootstrap(): Promise<void> {
   initializeSocketServer(httpServer);
 
   httpServer.listen(env.PORT, () => {
+    startSubscriptionScheduler();
     logger.info('Smart Restaurant OS Backend started', {
       port: env.PORT,
       environment: env.NODE_ENV,

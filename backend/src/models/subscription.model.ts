@@ -16,6 +16,14 @@ export const SAAS_SUBSCRIPTION_STATUSES = [
 ] as const;
 export type SaasSubscriptionStatus = (typeof SAAS_SUBSCRIPTION_STATUSES)[number];
 
+export const SUBSCRIPTION_PAYMENT_STATUSES = [
+  'PENDING',
+  'SUCCESS',
+  'FAILED',
+  'REFUNDED',
+] as const;
+export type SubscriptionPaymentStatus = (typeof SUBSCRIPTION_PAYMENT_STATUSES)[number];
+
 export interface ISubscription extends Document {
   _id: mongoose.Types.ObjectId;
   restaurantId: mongoose.Types.ObjectId;
@@ -33,8 +41,15 @@ export interface ISubscription extends Document {
   endDate?: Date;
   trialStartDate?: Date;
   trialEndDate?: Date;
+  activatedAt?: Date;
   gracePeriodEndsAt?: Date;
   paymentReference?: string;
+  paymentStatus: SubscriptionPaymentStatus;
+  lastPaymentId?: mongoose.Types.ObjectId;
+  lastReminderSentAt?: Date;
+  nextReminderDate?: Date;
+  billingPeriodKey?: string;
+  sentReminderKeys: string[];
   autoRenew: boolean;
   assignedBy?: mongoose.Types.ObjectId;
   notes?: string;
@@ -91,8 +106,20 @@ const subscriptionSchema = new Schema<ISubscription>(
     endDate: { type: Date },
     trialStartDate: { type: Date },
     trialEndDate: { type: Date },
+    activatedAt: { type: Date },
     gracePeriodEndsAt: { type: Date },
     paymentReference: { type: String, trim: true, maxlength: 180 },
+    paymentStatus: {
+      type: String,
+      enum: SUBSCRIPTION_PAYMENT_STATUSES,
+      default: 'PENDING',
+      required: true,
+    },
+    lastPaymentId: { type: Schema.Types.ObjectId, ref: 'SubscriptionPayment' },
+    lastReminderSentAt: { type: Date },
+    nextReminderDate: { type: Date },
+    billingPeriodKey: { type: String, trim: true, maxlength: 120 },
+    sentReminderKeys: { type: [String], default: [] },
     autoRenew: { type: Boolean, default: false },
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String, trim: true, maxlength: 400 },
@@ -106,6 +133,7 @@ const subscriptionSchema = new Schema<ISubscription>(
   }
 );
 
+subscriptionSchema.index({ restaurantId: 1, status: 1 });
 subscriptionSchema.index({ status: 1, expiryDate: 1 });
 subscriptionSchema.index({ status: 1, endDate: 1 });
 

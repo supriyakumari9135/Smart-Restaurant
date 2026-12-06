@@ -1,6 +1,4 @@
-import { HTTP_STATUS } from '../constants/httpStatus';
 import { ISubscriptionPlan } from '../models/subscriptionPlan.model';
-import { AppError } from '../utils/AppError';
 import { DEFAULT_INR_PLANS, subscriptionService } from './subscription.service';
 
 export const entitlementService = {
@@ -45,14 +43,6 @@ export const entitlementService = {
     restaurantId: string,
     _resource: 'STAFF' | 'TABLES' | 'MENU_ITEMS'
   ): Promise<void> {
-    const entitlement = await this.getRestaurantEntitlements(restaurantId);
-    if (!entitlement.canCreateNewResources) {
-      throw new AppError(
-        'Subscription or free trial has ended. Historical records remain readable; subscribe or renew to add new items.',
-        HTTP_STATUS.FORBIDDEN,
-        'SUBSCRIPTION_EXPIRED'
-      );
-    }
-    // No artificial table, staff, or menu item quota restrictions on active/trialing plans.
+    await subscriptionService.assertSubscriptionAccess(restaurantId);
   },
 };

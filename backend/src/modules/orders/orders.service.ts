@@ -12,6 +12,7 @@ import { TableSession } from '../../models/tableSession.model';
 import { auditService } from '../../services/audit.service';
 import { menuCacheService } from '../../services/menuCache.service';
 import { realtimeService } from '../../services/realtime.service';
+import { subscriptionService } from '../../services/subscription.service';
 import { AppError } from '../../utils/AppError';
 import {
   decryptValue,
@@ -275,9 +276,10 @@ export const ordersService = {
       );
     }
 
-    const [restaurantSettings, menuState] = await Promise.all([
+    const [restaurantSettings, menuState, subAccess] = await Promise.all([
       RestaurantSettings.findOne({ restaurantId: restaurant._id }).lean(),
       menuAvailabilityService.getAuthoritativeState(restaurant._id.toString()),
+      subscriptionService.checkSubscriptionAccess(restaurant._id.toString()),
     ]);
 
     const now = new Date();
@@ -319,7 +321,8 @@ export const ordersService = {
       sessionState === 'ACTIVE' &&
       qrOrderingReady &&
       publicAvailability.canAcceptOrders &&
-      publicAvailability.dineInEnabled;
+      publicAvailability.dineInEnabled &&
+      subAccess.allowed;
 
     return {
       restaurant: {
@@ -365,6 +368,9 @@ export const ordersService = {
       },
       ordering: {
         ...publicAvailability,
+        canAcceptOrders: publicAvailability.canAcceptOrders && subAccess.allowed,
+        subscriptionActive: subAccess.allowed,
+        subscriptionMessage: subAccess.allowed ? null : subAccess.message,
         qrOrderingReady,
         canPlaceOrder,
         requireCustomerInfo: restaurantSettings?.billing?.requireCustomerInfo ?? false,
@@ -472,7 +478,8 @@ export const ordersService = {
       );
     }
 
-    // 4. Validate authoritative restaurant & dine-in availability
+    // 4. Validate authoritative subscription, restaurant & dine-in availability
+    await subscriptionService.assertSubscriptionAccess(restaurant._id.toString());
     const [restaurantSettings, menuState] = await Promise.all([
       RestaurantSettings.findOne({ restaurantId: restaurant._id }),
       menuAvailabilityService.getAuthoritativeState(restaurant._id.toString()),
