@@ -30,6 +30,31 @@ export const RESERVATION_STATUS_META: Record<
   NO_SHOW: { label: 'No Show', variant: 'orange' },
 };
 
+export function normalizePublicQrUrl(qrUrl?: string | null): string | null {
+  if (!qrUrl) {
+    return null;
+  }
+  const trimmed = qrUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+      const targetOrigin =
+        typeof window !== 'undefined' &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+          ? 'https://www.restroonly.co.in'
+          : 'https://www.restroonly.co.in';
+      return `${targetOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

@@ -1,5 +1,10 @@
+'use client';
+
 import { QrCode } from 'lucide-react';
 import Image from 'next/image';
+import QRCode from 'qrcode';
+import * as React from 'react';
+import { normalizePublicQrUrl } from '@/features/tables/table-status';
 import { QrPrintLayout } from '@/types/phase3';
 
 export interface QrCardBranding {
@@ -17,6 +22,7 @@ interface QrPrintCardProps {
   floor: string;
   capacity: number;
   qrVersion: number;
+  qrUrl?: string | null;
   qrPngDataUrl: string | null;
   layout: QrPrintLayout;
   branding: QrCardBranding;
@@ -28,13 +34,49 @@ export function QrPrintCard({
   floor,
   capacity,
   qrVersion,
+  qrUrl,
   qrPngDataUrl,
   layout,
   branding,
 }: QrPrintCardProps) {
-  const qrImage = qrPngDataUrl ? (
+  const normalizedUrl = React.useMemo(() => normalizePublicQrUrl(qrUrl), [qrUrl]);
+  const [clientDataUrl, setClientDataUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    if (!normalizedUrl) {
+      return;
+    }
+    void QRCode.toDataURL(normalizedUrl, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 480,
+      color: {
+        dark: branding.primaryColor || '#111827',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (active) {
+          setClientDataUrl(url);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setClientDataUrl(null);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [normalizedUrl, branding.primaryColor]);
+
+  const effectiveQrImageSrc = normalizedUrl ? (clientDataUrl ?? qrPngDataUrl) : qrPngDataUrl;
+
+  const qrImage = effectiveQrImageSrc ? (
     <Image
-      src={qrPngDataUrl}
+      src={effectiveQrImageSrc}
       alt={`QR code for table ${tableNumber}`}
       width={184}
       height={184}

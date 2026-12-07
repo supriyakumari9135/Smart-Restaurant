@@ -11,6 +11,7 @@ import {
   Square,
 } from 'lucide-react';
 import Link from 'next/link';
+import QRCode from 'qrcode';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { EmptyState } from '@/components/common/empty-state';
@@ -32,7 +33,11 @@ import {
 import { PERMISSIONS } from '@/constants/permissions';
 import { APP_ROUTES } from '@/constants/routes';
 import { QrPrintCard } from '@/features/tables/components/qr-print-card';
-import { TABLE_STATUS_META, triggerBlobDownload } from '@/features/tables/table-status';
+import {
+  TABLE_STATUS_META,
+  normalizePublicQrUrl,
+  triggerBlobDownload,
+} from '@/features/tables/table-status';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { diningSectionsService } from '@/services/dining-sections.service';
 import { tablesService } from '@/services/tables.service';
@@ -123,9 +128,38 @@ export default function OwnerQrManagementPage() {
     }
   };
 
+  const generateNormalizedQrBlob = async (
+    item: QrTableItem,
+    format: 'png' | 'svg'
+  ): Promise<Blob> => {
+    const normalizedUrl = normalizePublicQrUrl(item.qrUrl);
+    if (normalizedUrl && normalizedUrl !== item.qrUrl) {
+      const darkColor = brandingMeta?.primaryColor ?? '#111827';
+      if (format === 'svg') {
+        const svg = await QRCode.toString(normalizedUrl, {
+          type: 'svg',
+          errorCorrectionLevel: 'M',
+          margin: 2,
+          width: 480,
+          color: { dark: darkColor, light: '#FFFFFF' },
+        });
+        return new Blob([svg], { type: 'image/svg+xml' });
+      }
+      const dataUrl = await QRCode.toDataURL(normalizedUrl, {
+        errorCorrectionLevel: 'M',
+        margin: 2,
+        width: 600,
+        color: { dark: darkColor, light: '#FFFFFF' },
+      });
+      const res = await fetch(dataUrl);
+      return res.blob();
+    }
+    return tablesService.downloadTableQrBlob(item.id, format);
+  };
+
   const handleDownloadSingle = async (item: QrTableItem, format: 'png' | 'svg') => {
     try {
-      const blob = await tablesService.downloadTableQrBlob(item.id, format);
+      const blob = await generateNormalizedQrBlob(item, format);
       triggerBlobDownload(blob, `table-${item.tableNumber}-qr.${format}`);
     } catch (err) {
       setFeedback({ type: 'error', text: extractApiErrorMessage(err) });
@@ -144,7 +178,7 @@ export default function OwnerQrManagementPage() {
     setFeedback(null);
     try {
       for (const item of targets) {
-        const blob = await tablesService.downloadTableQrBlob(item.id, format);
+        const blob = await generateNormalizedQrBlob(item, format);
         triggerBlobDownload(blob, `table-${item.tableNumber}-qr.${format}`);
       }
       setFeedback({
@@ -328,6 +362,7 @@ export default function OwnerQrManagementPage() {
                 {items.map((item) => {
                   const isSelected = selectedIds.includes(item.id);
                   const statusMeta = TABLE_STATUS_META[item.status];
+                  const normalizedQrUrl = normalizePublicQrUrl(item.qrUrl);
                   return (
                     <Card
                       key={item.id}
@@ -357,6 +392,7 @@ export default function OwnerQrManagementPage() {
                           floor={item.floor}
                           capacity={item.capacity}
                           qrVersion={item.qrVersion}
+                          qrUrl={normalizedQrUrl}
                           qrPngDataUrl={item.qrPngDataUrl}
                           layout={activeLayout}
                           branding={cardBranding}
@@ -378,8 +414,8 @@ export default function OwnerQrManagementPage() {
                             >
                               SVG
                             </Button>
-                            {item.qrUrl && (
-                              <Link href={item.qrUrl} target="_blank">
+                            {normalizedQrUrl && (
+                              <Link href={normalizedQrUrl} target="_blank">
                                 <Button size="sm" variant="ghost" title="Open public QR URL">
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </Button>
@@ -411,6 +447,7 @@ export default function OwnerQrManagementPage() {
                     floor={item.floor}
                     capacity={item.capacity}
                     qrVersion={item.qrVersion}
+                    qrUrl={normalizePublicQrUrl(item.qrUrl)}
                     qrPngDataUrl={item.qrPngDataUrl}
                     layout={activeLayout}
                     branding={cardBranding}

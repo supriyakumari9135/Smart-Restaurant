@@ -304,6 +304,22 @@ export const getTableHistory = asyncHandler(async (req: Request, res: Response):
   });
 });
 
+function extractRequestOrigin(req: Request): string | undefined {
+  const origin = req.get('origin')?.trim();
+  if (origin) {
+    return origin;
+  }
+  const referer = req.get('referer')?.trim();
+  if (referer) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 export const listTablesWithQr = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const result = await tablesService.listTablesWithQr({
@@ -311,6 +327,7 @@ export const listTablesWithQr = asyncHandler(
       search: typeof req.query.search === 'string' ? req.query.search.trim() : undefined,
       floor: typeof req.query.floor === 'string' ? req.query.floor.trim() : undefined,
       sectionId: typeof req.query.sectionId === 'string' ? req.query.sectionId.trim() : undefined,
+      requestOrigin: extractRequestOrigin(req),
     });
 
     res.status(HTTP_STATUS.OK).json({
@@ -327,6 +344,7 @@ export const downloadTableQr = asyncHandler(async (req: Request, res: Response):
     restaurantId: req.tenant!.restaurantId,
     tableId: String(req.params.id),
     format,
+    requestOrigin: extractRequestOrigin(req),
   });
 
   res.setHeader('Content-Type', result.contentType);
@@ -340,6 +358,7 @@ export const regenerateTableQr = asyncHandler(
       restaurantId: req.tenant!.restaurantId,
       tableId: String(req.params.id),
       actorUserId: req.auth!.userId,
+      requestOrigin: extractRequestOrigin(req),
       meta: { ipAddress: req.ip, userAgent: req.get('user-agent') },
     });
 

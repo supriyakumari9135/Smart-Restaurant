@@ -1148,6 +1148,7 @@ export const tablesService = {
     search?: string;
     floor?: string;
     sectionId?: string;
+    requestOrigin?: string;
   }) {
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
     const filter: Record<string, unknown> = { isActive: true };
@@ -1180,7 +1181,7 @@ export const tablesService = {
           ? qrService.decryptStoredToken(table.qrTokenCiphertext)
           : null;
         const targetUrl = rawToken
-          ? qrService.buildPublicQrUrl(rawToken, settings.qr.customBaseUrl)
+          ? qrService.buildPublicQrUrl(rawToken, settings.qr.customBaseUrl, params.requestOrigin)
           : null;
         const qrPngDataUrl = targetUrl
           ? await qrService.renderPngDataUrl(targetUrl, brandColor)
@@ -1211,6 +1212,7 @@ export const tablesService = {
     restaurantId: string;
     tableId: string;
     format: 'png' | 'svg';
+    requestOrigin?: string;
   }) {
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
     const tableObjectId = assertValidObjectId(params.tableId, 'table ID');
@@ -1236,7 +1238,11 @@ export const tablesService = {
     }
 
     const rawToken = qrService.decryptStoredToken(table.qrTokenCiphertext);
-    const targetUrl = qrService.buildPublicQrUrl(rawToken, settings.qr.customBaseUrl);
+    const targetUrl = qrService.buildPublicQrUrl(
+      rawToken,
+      settings.qr.customBaseUrl,
+      params.requestOrigin
+    );
     const brandColor = restaurant?.branding?.primaryColor ?? '#111827';
 
     if (params.format === 'svg') {
@@ -1260,6 +1266,7 @@ export const tablesService = {
     restaurantId: string;
     tableId: string;
     actorUserId: string;
+    requestOrigin?: string;
     meta: RequestClientMeta;
   }) {
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
@@ -1305,7 +1312,11 @@ export const tablesService = {
       },
     });
 
-    const targetUrl = qrService.buildPublicQrUrl(qr.rawToken, settings.qr.customBaseUrl);
+    const targetUrl = qrService.buildPublicQrUrl(
+      qr.rawToken,
+      settings.qr.customBaseUrl,
+      params.requestOrigin
+    );
     const qrPngDataUrl = await qrService.renderPngDataUrl(
       targetUrl,
       restaurant?.branding?.primaryColor ?? '#111827'

@@ -36,10 +36,16 @@ export const qrService = {
     return decryptValue(ciphertext);
   },
 
-  buildPublicQrUrl(rawToken: string, customBaseUrl?: string): string {
+  buildPublicQrUrl(
+    rawToken: string,
+    customBaseUrl?: string,
+    requestOrigin?: string
+  ): string {
     const trimmedCustom = customBaseUrl?.trim();
+    const trimmedOrigin = requestOrigin?.trim();
+    const hasNonLocalOrigin = Boolean(trimmedOrigin && !isLocalhostUrl(trimmedOrigin));
     const fallbackBase =
-      env.IS_PRODUCTION && isLocalhostUrl(env.PUBLIC_QR_BASE_URL)
+      (env.IS_PRODUCTION || hasNonLocalOrigin) && isLocalhostUrl(env.PUBLIC_QR_BASE_URL)
         ? 'https://www.restroonly.co.in'
         : env.PUBLIC_QR_BASE_URL;
     const effectiveBase =
