@@ -39,8 +39,44 @@ export function resolvePostAuthRoute(
   }
 }
 
+function isAccessTokenExpiringSoon(token: string | null, bufferSeconds = 60): boolean {
+  if (!token) {
+    return true;
+  }
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[1]) {
+      return true;
+    }
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(base64);
+    const payload = JSON.parse(json) as { exp?: number };
+    if (typeof payload.exp !== 'number') {
+      return true;
+    }
+    return payload.exp * 1000 <= Date.now() + bufferSeconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const hasBootstrappedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== 'restroonly_auth_session_v1') {
+        return;
+      }
+      if (!event.newValue) {
+        useAuthStore.getState().clearSession();
+        return;
+      }
+      useAuthStore.getState().hydrateFromStorage();
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   React.useEffect(() => {
     if (hasBootstrappedRef.current) {
@@ -50,6 +86,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const bootstrapSession = async () => {
       const hydrated = useAuthStore.getState().hydrateFromStorage();
+      const currentAccessToken = useAuthStore.getState().accessToken;
+      if (hydrated && !isAccessTokenExpiringSoon(currentAccessToken)) {
+        return;
+      }
       try {
         await performSingleFlightRefresh();
       } finally {

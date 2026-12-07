@@ -104,6 +104,8 @@ export async function performSingleFlightRefresh(): Promise<AuthSessionPayload |
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
+        // Re-sync from localStorage in case another tab already rotated the refresh token
+        useAuthStore.getState().hydrateFromStorage();
         const csrfToken = readCsrfCookie();
         const storedRefreshToken = useAuthStore.getState().refreshToken;
         const useCookies = Boolean(csrfToken) || !storedRefreshToken;
