@@ -120,9 +120,9 @@ const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
   },
   SUPER_ADMIN: {
     badge: 'SaaS Platform Control',
-    badgeVariant: 'purple',
-    panelBg: 'bg-gradient-to-br from-[#F5F3FF] via-white to-[#FDF2F8]',
-    iconBg: 'bg-[#EDE9FE] text-[#7C3AED]',
+    badgeVariant: 'orange',
+    panelBg: 'bg-gradient-to-br from-[#FFF6ED] via-[#FFF9F4] to-[#FFEFE2]',
+    iconBg: 'bg-[#FFE8D6] text-[#EA580C]',
     title: 'Super Admin Platform Sign In',
     description:
       'Govern registered restaurants, INR subscription plans, free trial settings, global controls, and audit logs.',
@@ -222,11 +222,25 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
       : null;
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#F8FAFC] px-4 py-10 sm:px-6">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-[0_18px_45px_-15px_rgba(17,24,39,0.08)] md:grid-cols-12">
+    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden px-4 py-10 sm:px-6">
+      {/* Restaurant Interior Background */}
+      <Image
+        src="/63f30a18-30ec-41c8-967f-da8b38e20d1a.png"
+        alt="Restroonly Restaurant Interior"
+        fill
+        priority
+        sizes="100vw"
+        className="object-cover"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-slate-950/25 backdrop-blur-[1px]"
+        aria-hidden="true"
+      />
+
+      <div className="relative z-10 grid w-full max-w-[920px] overflow-hidden rounded-3xl border border-white/60 bg-white shadow-[0_28px_70px_-15px_rgba(15,23,42,0.55)] md:grid-cols-12">
         {/* Left Role Info Panel */}
         <div
-          className={`flex flex-col justify-between border-b border-[#E5E7EB] p-6 sm:p-8 md:col-span-5 md:border-b-0 md:border-r ${config.panelBg}`}
+          className={`flex flex-col justify-between border-b border-[#F3E8DF] p-6 sm:p-8 md:col-span-5 md:border-b-0 md:border-r ${config.panelBg}`}
         >
           <div className="space-y-4">
             <Badge variant={config.badgeVariant}>{config.badge}</Badge>
@@ -241,7 +255,7 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
             <p className="text-sm leading-relaxed text-[#475569]">{config.description}</p>
           </div>
 
-          <div className="mt-6 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] p-3">
+          <div className="mt-6">
             <Image
               src="/illustrations/login-welcome.svg"
               alt="Restroonly Sign In"
@@ -254,13 +268,13 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
         </div>
 
         {/* Right Form Panel */}
-        <div className="p-6 sm:p-8 md:col-span-7">
+        <div className="bg-white p-6 sm:p-8 md:col-span-7">
           <div className="mb-5 flex items-center justify-between">
             <BrandLogo href={APP_ROUTES.HOME} subtitle="Secure Sign In" />
             {rolePortal !== 'ALL' && (
               <Link
                 href={APP_ROUTES.LOGIN}
-                className="text-xs font-semibold text-[#2563EB] hover:underline"
+                className="text-xs font-semibold text-[#EA580C] hover:underline"
               >
                 All Portals
               </Link>
@@ -268,17 +282,17 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
           </div>
 
           {/* Role Portal Switcher */}
-          <div className="mb-6 flex flex-wrap gap-1.5 rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] p-1.5">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-1 rounded-full border border-[#E5E7EB] bg-[#F8FAFC] p-1">
             {PORTAL_LINKS.map((item) => {
               const active = rolePortal === item.portal;
               return (
                 <Link
                   key={item.portal}
                   href={item.href}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-gradient-to-r from-[#FF7A18] to-[#EA580C] text-white shadow-xs'
-                      : 'text-[#64748B] hover:bg-white hover:text-[#111827]'
+                      : 'text-[#475569] hover:bg-white hover:text-[#111827]'
                   }`}
                 >
                   {item.label}
@@ -365,7 +379,7 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
                 </label>
                 <Link
                   href={APP_ROUTES.FORGOT_PASSWORD}
-                  className="text-xs font-medium text-[#2563EB] hover:underline"
+                  className="text-xs font-medium text-[#EA580C] hover:underline"
                 >
                   Forgot password?
                 </Link>
