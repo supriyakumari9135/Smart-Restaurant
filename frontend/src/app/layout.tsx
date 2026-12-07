@@ -14,6 +14,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://www.restroonly.co.in'
+  ),
   title: {
     default: 'Restroonly — Complete Restaurant Management Platform',
     template: '%s | Restroonly',

@@ -3,7 +3,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { ApiErrorDetail, ApiResponse } from '@/types/api';
 import { AuthSessionPayload } from '@/types/auth';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1';
+const DEFAULT_API_BASE_URL = 'https://www.restroonly.co.in/api/v1';
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL?.trim() || DEFAULT_API_BASE_URL

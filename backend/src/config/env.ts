@@ -47,24 +47,24 @@ const envSchema = z
       .preprocess(emptyStringToUndefined, z.enum(['preview', 'smtp', 'disabled']).default('preview')),
     EMAIL_FROM: z.preprocess(
       emptyStringToUndefined,
-      z.string().trim().default('no-reply@restroonly.local')
+      z.string().trim().default('no-reply@restroonly.co.in')
     ),
     EMAIL_API_KEY: optionalNonEmptyString,
     EMAIL_VERIFICATION_URL: z.preprocess(
       emptyStringToUndefined,
-      z.string().url().default('http://localhost:3000/verify-email')
+      z.string().url().default('https://www.restroonly.co.in/verify-email')
     ),
     PASSWORD_RESET_URL: z.preprocess(
       emptyStringToUndefined,
-      z.string().url().default('http://localhost:3000/reset-password')
+      z.string().url().default('https://www.restroonly.co.in/reset-password')
     ),
     INVITATION_ACCEPT_URL: z.preprocess(
       emptyStringToUndefined,
-      z.string().url().default('http://localhost:3000/accept-invitation')
+      z.string().url().default('https://www.restroonly.co.in/accept-invitation')
     ),
     PUBLIC_QR_BASE_URL: z.preprocess(
       emptyStringToUndefined,
-      z.string().url().default('http://localhost:3000')
+      z.string().url().default('https://www.restroonly.co.in')
     ),
     CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
     CLOUDINARY_API_KEY: optionalNonEmptyString,
@@ -164,7 +164,9 @@ const runtimeDevRefreshSecret =
   rawEnv.JWT_REFRESH_SECRET ?? crypto.randomBytes(32).toString('hex');
 const runtimeDevCookieSecret = rawEnv.COOKIE_SECRET ?? crypto.randomBytes(32).toString('hex');
 
-const clientOrigins = (rawEnv.CLIENT_URL ?? 'http://localhost:3000')
+const clientOrigins = (
+  rawEnv.CLIENT_URL ?? 'https://www.restroonly.co.in,https://restroonly.co.in'
+)
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -179,7 +181,7 @@ export const env = {
   JWT_REFRESH_EXPIRES_IN: rawEnv.JWT_REFRESH_EXPIRES_IN,
   COOKIE_SECRET: runtimeDevCookieSecret,
   HAS_EXPLICIT_JWT_SECRETS: Boolean(rawEnv.JWT_ACCESS_SECRET && rawEnv.JWT_REFRESH_SECRET),
-  CLIENT_URL: rawEnv.CLIENT_URL ?? 'http://localhost:3000',
+  CLIENT_URL: rawEnv.CLIENT_URL ?? 'https://www.restroonly.co.in',
   CLIENT_ORIGINS: clientOrigins,
   EMAIL: {
     PROVIDER: rawEnv.EMAIL_PROVIDER,

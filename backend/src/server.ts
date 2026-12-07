@@ -76,7 +76,9 @@ async function bootstrap(): Promise<void> {
     logger.info('Restroonly Backend started', {
       port: env.PORT,
       environment: env.NODE_ENV,
-      healthEndpoint: `http://localhost:${env.PORT}/api/v1/health`,
+      healthEndpoint: env.IS_PRODUCTION
+        ? 'https://www.restroonly.co.in/api/v1/health'
+        : `http://localhost:${env.PORT}/api/v1/health`,
     });
   });
 }

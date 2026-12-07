@@ -10,7 +10,7 @@ function getSocketOrigin(): string {
   try {
     return new URL(API_BASE_URL).origin;
   } catch {
-    return 'http://localhost:5000';
+    return 'https://www.restroonly.co.in';
   }
 }
 
