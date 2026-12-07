@@ -13,6 +13,15 @@ export interface GeneratedQrCredentials {
   tokenCiphertext: string;
 }
 
+function isLocalhostUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  } catch {
+    return /localhost|127\.0\.0\.1/i.test(url);
+  }
+}
+
 export const qrService = {
   issueQrCredentials(): GeneratedQrCredentials {
     const rawToken = generateUrlSafeQrToken(24);
@@ -28,7 +37,16 @@ export const qrService = {
   },
 
   buildPublicQrUrl(rawToken: string, customBaseUrl?: string): string {
-    const base = (customBaseUrl?.trim() || env.PUBLIC_QR_BASE_URL).replace(/\/+$/, '');
+    const trimmedCustom = customBaseUrl?.trim();
+    const fallbackBase =
+      env.IS_PRODUCTION && isLocalhostUrl(env.PUBLIC_QR_BASE_URL)
+        ? 'https://www.restroonly.co.in'
+        : env.PUBLIC_QR_BASE_URL;
+    const effectiveBase =
+      trimmedCustom && !(isLocalhostUrl(trimmedCustom) && !isLocalhostUrl(fallbackBase))
+        ? trimmedCustom
+        : fallbackBase;
+    const base = effectiveBase.replace(/\/+$/, '');
     return `${base}/qr/${encodeURIComponent(rawToken)}`;
   },
 

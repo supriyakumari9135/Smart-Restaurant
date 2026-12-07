@@ -63,6 +63,8 @@ export function clearAuthCookies(res: Response): void {
 export function formatSessionPayload(session: AuthSessionResult) {
   return {
     accessToken: session.accessToken,
+    refreshToken: session.rawRefreshToken,
+    refreshExpiresAt: session.refreshExpiresAt.toISOString(),
     user: session.user,
     memberships: session.memberships,
     activeMembership: session.activeMembership,
@@ -132,8 +134,20 @@ export const login = asyncHandler(async (req: Request, res: Response): Promise<v
   });
 });
 
+function extractRefreshToken(req: Request): string | undefined {
+  const cookieToken = req.signedCookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+  if (cookieToken) {
+    return cookieToken;
+  }
+  const bodyToken = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
+  if (typeof bodyToken === 'string' && bodyToken.trim().length > 0) {
+    return bodyToken.trim();
+  }
+  return undefined;
+}
+
 export const refresh = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const rawRefreshToken = req.signedCookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+  const rawRefreshToken = extractRefreshToken(req);
   if (!rawRefreshToken) {
     throw new AppError(
       'Refresh session cookie is missing',
@@ -158,7 +172,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response): Promise
 });
 
 export const logout = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const rawRefreshToken = req.signedCookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+  const rawRefreshToken = extractRefreshToken(req);
   await authService.logout(rawRefreshToken, extractClientMeta(req));
   clearAuthCookies(res);
 

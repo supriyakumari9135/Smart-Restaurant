@@ -9,8 +9,70 @@ import {
   RestaurantMembershipSummary,
 } from '@/types/auth';
 
+const AUTH_STORAGE_KEY = 'restroonly_auth_session_v1';
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface PersistedAuthSession extends AuthSessionPayload {
+  savedAt: number;
+}
+
+function readPersistedSession(): PersistedAuthSession | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedAuthSession>;
+    if (!parsed || !parsed.accessToken || !parsed.user) {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    const expiresAtMs = parsed.refreshExpiresAt
+      ? new Date(parsed.refreshExpiresAt).getTime()
+      : (parsed.savedAt ?? 0) + SEVEN_DAYS_MS;
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    return parsed as PersistedAuthSession;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedSession(payload: AuthSessionPayload): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const record: PersistedAuthSession = {
+      ...payload,
+      savedAt: Date.now(),
+    };
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+
+function removePersistedSession(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 interface AuthState {
   accessToken: string | null;
+  refreshToken: string | null;
+  refreshExpiresAt: string | null;
   user: AuthUser | null;
   memberships: RestaurantMembershipSummary[];
   activeMembership: RestaurantMembershipSummary | null;
@@ -21,6 +83,7 @@ interface AuthState {
   sessionExpired: boolean;
 
   setSession: (payload: AuthSessionPayload) => void;
+  hydrateFromStorage: () => boolean;
   setBootstrapping: (bootstrapping: boolean) => void;
   setSessionExpired: (expired: boolean) => void;
   clearSession: () => void;
@@ -31,6 +94,8 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: null,
+  refreshToken: null,
+  refreshExpiresAt: null,
   user: null,
   memberships: [],
   activeMembership: null,
@@ -40,26 +105,61 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isBootstrapping: true,
   sessionExpired: false,
 
-  setSession: (payload) =>
+  setSession: (payload) => {
+    const previousRefreshToken = get().refreshToken;
+    const previousRefreshExpiresAt = get().refreshExpiresAt;
+    const mergedPayload: AuthSessionPayload = {
+      ...payload,
+      refreshToken: payload.refreshToken ?? previousRefreshToken ?? undefined,
+      refreshExpiresAt: payload.refreshExpiresAt ?? previousRefreshExpiresAt ?? undefined,
+    };
+    writePersistedSession(mergedPayload);
     set({
-      accessToken: payload.accessToken,
-      user: payload.user,
-      memberships: payload.memberships,
-      activeMembership: payload.activeMembership,
-      requiresRestaurantSelection: payload.requiresRestaurantSelection,
-      requiresOnboarding: payload.requiresOnboarding,
+      accessToken: mergedPayload.accessToken,
+      refreshToken: mergedPayload.refreshToken ?? null,
+      refreshExpiresAt: mergedPayload.refreshExpiresAt ?? null,
+      user: mergedPayload.user,
+      memberships: mergedPayload.memberships,
+      activeMembership: mergedPayload.activeMembership,
+      requiresRestaurantSelection: mergedPayload.requiresRestaurantSelection,
+      requiresOnboarding: mergedPayload.requiresOnboarding,
       isAuthenticated: true,
       isBootstrapping: false,
       sessionExpired: false,
-    }),
+    });
+  },
+
+  hydrateFromStorage: () => {
+    const persisted = readPersistedSession();
+    if (!persisted) {
+      return false;
+    }
+    set({
+      accessToken: persisted.accessToken,
+      refreshToken: persisted.refreshToken ?? null,
+      refreshExpiresAt: persisted.refreshExpiresAt ?? null,
+      user: persisted.user,
+      memberships: persisted.memberships,
+      activeMembership: persisted.activeMembership,
+      requiresRestaurantSelection: persisted.requiresRestaurantSelection,
+      requiresOnboarding: persisted.requiresOnboarding,
+      isAuthenticated: true,
+      isBootstrapping: false,
+      sessionExpired: false,
+    });
+    return true;
+  },
 
   setBootstrapping: (isBootstrapping) => set({ isBootstrapping }),
 
   setSessionExpired: (sessionExpired) => set({ sessionExpired }),
 
-  clearSession: () =>
+  clearSession: () => {
+    removePersistedSession();
     set({
       accessToken: null,
+      refreshToken: null,
+      refreshExpiresAt: null,
       user: null,
       memberships: [],
       activeMembership: null,
@@ -67,7 +167,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       requiresOnboarding: false,
       isAuthenticated: false,
       isBootstrapping: false,
-    }),
+    });
+  },
 
   getCurrentRole: () => {
     const state = get();

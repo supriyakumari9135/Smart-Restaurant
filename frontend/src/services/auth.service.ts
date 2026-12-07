@@ -1,4 +1,5 @@
-import { apiClient } from '@/lib/api-client';
+import { apiClient, readCsrfCookie } from '@/lib/api-client';
+import { useAuthStore } from '@/stores/auth-store';
 import { ApiResponse } from '@/types/api';
 import {
   AuthSessionPayload,
@@ -68,12 +69,24 @@ export const authService = {
   },
 
   async refresh(): Promise<AuthSessionPayload> {
-    const res = await apiClient.post<ApiResponse<AuthSessionPayload>>('/auth/refresh');
+    const refreshToken = useAuthStore.getState().refreshToken;
+    const useCookies = Boolean(readCsrfCookie()) || !refreshToken;
+    const res = await apiClient.post<ApiResponse<AuthSessionPayload>>(
+      '/auth/refresh',
+      refreshToken ? { refreshToken } : {},
+      { withCredentials: useCookies }
+    );
     return res.data.data!;
   },
 
   async logout(): Promise<void> {
-    await apiClient.post('/auth/logout');
+    const refreshToken = useAuthStore.getState().refreshToken;
+    const useCookies = Boolean(readCsrfCookie()) || !refreshToken;
+    await apiClient.post(
+      '/auth/logout',
+      refreshToken ? { refreshToken } : {},
+      { withCredentials: useCookies }
+    );
   },
 
   async logoutAll(): Promise<void> {

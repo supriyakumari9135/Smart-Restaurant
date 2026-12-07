@@ -48,6 +48,8 @@ export interface RestaurantMembershipSummary {
 
 export interface AuthSessionPayload {
   accessToken: string;
+  refreshToken?: string;
+  refreshExpiresAt?: string;
   user: AuthUser;
   memberships: RestaurantMembershipSummary[];
   activeMembership: RestaurantMembershipSummary | null;

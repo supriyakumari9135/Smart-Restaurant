@@ -105,11 +105,13 @@ export async function performSingleFlightRefresh(): Promise<AuthSessionPayload |
     refreshPromise = (async () => {
       try {
         const csrfToken = readCsrfCookie();
+        const storedRefreshToken = useAuthStore.getState().refreshToken;
+        const useCookies = Boolean(csrfToken) || !storedRefreshToken;
         const response = await axios.post<ApiResponse<AuthSessionPayload>>(
           `${API_BASE_URL}/auth/refresh`,
-          {},
+          storedRefreshToken ? { refreshToken: storedRefreshToken } : {},
           {
-            withCredentials: true,
+            withCredentials: useCookies,
             headers: {
               'Content-Type': 'application/json',
               ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
@@ -122,8 +124,11 @@ export async function performSingleFlightRefresh(): Promise<AuthSessionPayload |
           return response.data.data;
         }
         return null;
-      } catch {
-        useAuthStore.getState().clearSession();
+      } catch (err) {
+        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+        if (status === 401 || status === 403) {
+          useAuthStore.getState().clearSession();
+        }
         return null;
       } finally {
         refreshPromise = null;

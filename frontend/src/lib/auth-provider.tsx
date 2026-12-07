@@ -49,10 +49,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     hasBootstrappedRef.current = true;
 
     const bootstrapSession = async () => {
+      const hydrated = useAuthStore.getState().hydrateFromStorage();
       try {
         await performSingleFlightRefresh();
       } finally {
-        useAuthStore.getState().setBootstrapping(false);
+        if (!hydrated) {
+          useAuthStore.getState().setBootstrapping(false);
+        }
       }
     };
 
