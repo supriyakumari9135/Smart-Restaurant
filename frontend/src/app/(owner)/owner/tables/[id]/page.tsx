@@ -361,18 +361,14 @@ export default function OwnerTableDetailPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => tablesService.deleteTable(tableId),
-    onSuccess: (res) => {
+    mutationFn: () => tablesService.deleteTable(tableId, true),
+    onSuccess: async () => {
       setConfirmDeleteOpen(false);
-      if (res.mode === 'deactivated') {
-        setFeedback({
-          type: 'success',
-          text: 'Table has session or reservation history, so it was safely deactivated.',
-        });
-        void invalidateDetail();
-      } else {
-        router.push(APP_ROUTES.OWNER_TABLES);
-      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['owner-tables'] }),
+        queryClient.invalidateQueries({ queryKey: ['qr-management-tables'] }),
+      ]);
+      router.push(APP_ROUTES.OWNER_TABLES);
     },
     onError: (err) => setFeedback({ type: 'error', text: extractApiErrorMessage(err) }),
   });

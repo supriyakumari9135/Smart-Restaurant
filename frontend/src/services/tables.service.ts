@@ -148,10 +148,15 @@ export const tablesService = {
     return res.data.data!.table;
   },
 
-  async deleteTable(id: string): Promise<{ mode: 'deleted' | 'deactivated' }> {
-    const res = await apiClient.delete<ApiResponse<{ mode: 'deleted' | 'deactivated' }>>(
-      `/tables/${id}`
-    );
+  async deleteTable(
+    id: string,
+    permanent = false
+  ): Promise<{ mode: 'deleted' | 'deactivated'; qrDeleted?: boolean }> {
+    const res = await apiClient.delete<
+      ApiResponse<{ mode: 'deleted' | 'deactivated'; qrDeleted?: boolean }>
+    >(`/tables/${id}`, {
+      params: permanent ? { permanent: 'true' } : undefined,
+    });
     return res.data.data!;
   },
 

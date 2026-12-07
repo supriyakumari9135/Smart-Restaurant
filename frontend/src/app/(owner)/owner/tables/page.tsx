@@ -11,6 +11,7 @@ import {
   QrCode,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -172,6 +173,7 @@ export default function OwnerTablesPage() {
   const { hasPermission } = useAuth();
   const canCreate = hasPermission(PERMISSIONS.TABLES_CREATE);
   const canUpdate = hasPermission(PERMISSIONS.TABLES_UPDATE);
+  const canDelete = hasPermission(PERMISSIONS.TABLES_DELETE);
   const canManageSessions = hasPermission(PERMISSIONS.SESSIONS_MANAGE);
   const canManageQr = hasPermission(PERMISSIONS.QR_MANAGE);
 
@@ -181,6 +183,7 @@ export default function OwnerTablesPage() {
   const [statusFilter, setStatusFilter] = React.useState<'' | TableStatusEnum>('');
   const [bulkOpen, setBulkOpen] = React.useState(false);
   const [sessionModalTable, setSessionModalTable] = React.useState<DiningTableItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<DiningTableItem | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -218,8 +221,25 @@ export default function OwnerTablesPage() {
       queryClient.invalidateQueries({ queryKey: ['table-floors'] }),
       queryClient.invalidateQueries({ queryKey: ['active-table-sessions'] }),
       queryClient.invalidateQueries({ queryKey: ['dining-sections'] }),
+      queryClient.invalidateQueries({ queryKey: ['qr-management-tables'] }),
     ]);
   }, [queryClient]);
+
+  const deleteTableMutation = useMutation({
+    mutationFn: (table: DiningTableItem) => tablesService.deleteTable(table.id, true),
+    onSuccess: (_res, table) => {
+      setDeleteTarget(null);
+      setFeedback({
+        type: 'success',
+        text: `Table ${table.tableNumber} and its QR code were permanently deleted.`,
+      });
+      void refreshAll();
+    },
+    onError: (err) => {
+      setDeleteTarget(null);
+      setFeedback({ type: 'error', text: extractApiErrorMessage(err) });
+    },
+  });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: TableStatusEnum }) =>
@@ -684,11 +704,26 @@ export default function OwnerTablesPage() {
                             </Button>
                           ))}
 
-                        <Link href={`/owner/tables/${table.id}`} className="ml-auto">
-                          <Button size="sm" variant="default">
-                            Manage Table
-                          </Button>
-                        </Link>
+                        <div className="ml-auto flex items-center gap-1.5">
+                          <Link href={`/owner/tables/${table.id}`}>
+                            <Button size="sm" variant="default">
+                              Manage Table
+                            </Button>
+                          </Link>
+                          {canDelete && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              title={`Delete Table ${table.tableNumber}`}
+                              aria-label={`Delete Table ${table.tableNumber}`}
+                              disabled={deleteTableMutation.isPending}
+                              onClick={() => setDeleteTarget(table)}
+                              className="h-8 w-8 border-red-200 p-0 text-[#EF4444] hover:border-red-300 hover:bg-red-50 hover:text-[#DC2626]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -789,6 +824,53 @@ export default function OwnerTablesPage() {
               void refreshAll();
             }}
           />
+
+          <Dialog
+            open={Boolean(deleteTarget)}
+            onOpenChange={(open) => {
+              if (!open && !deleteTableMutation.isPending) {
+                setDeleteTarget(null);
+              }
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>
+                  Permanently Delete Table {deleteTarget?.tableNumber}?
+                </DialogTitle>
+                <DialogDescription>
+                  This will permanently remove{' '}
+                  <span className="font-semibold text-[#111827]">
+                    {deleteTarget?.displayName || `Table ${deleteTarget?.tableNumber}`}
+                  </span>{' '}
+                  and automatically delete its QR code so it can no longer be scanned.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deleteTableMutation.isPending}
+                  onClick={() => setDeleteTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={deleteTableMutation.isPending || !deleteTarget}
+                  onClick={() => {
+                    if (deleteTarget) {
+                      deleteTableMutation.mutate(deleteTarget);
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {deleteTableMutation.isPending ? 'Deleting...' : 'Delete Permanently'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
       </>
     </ProtectedRoute>

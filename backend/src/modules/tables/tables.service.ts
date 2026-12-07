@@ -523,6 +523,7 @@ export const tablesService = {
     restaurantId: string;
     tableId: string;
     actorUserId: string;
+    permanent?: boolean;
     meta: RequestClientMeta;
   }) {
     const restaurantObjectId = new mongoose.Types.ObjectId(params.restaurantId);
@@ -560,8 +561,8 @@ export const tablesService = {
       );
     }
 
-    if (historicalSessionCount > 0 || historicalReservationCount > 0) {
-      // Preserve historical records via soft deactivation
+    if (!params.permanent && (historicalSessionCount > 0 || historicalReservationCount > 0)) {
+      // Preserve historical records via soft deactivation when permanent delete is not requested
       const previousStatus = table.status;
       table.isActive = false;
       table.status = 'INACTIVE';
@@ -578,10 +579,14 @@ export const tablesService = {
         details: { reason: 'Preserved due to historical session/reservation records' },
       });
 
-      return { mode: 'deactivated' as const };
+      return { mode: 'deactivated' as const, qrDeleted: false };
     }
 
-    await Table.deleteOne(scopeByTenant(restaurantObjectId, { _id: table._id }));
+    // Permanent delete also removes activity logs and invalidates/deletes the table's QR token
+    await Promise.all([
+      TableActivityLog.deleteMany(scopeByTenant(restaurantObjectId, { tableId: table._id })),
+      Table.deleteOne(scopeByTenant(restaurantObjectId, { _id: table._id })),
+    ]);
 
     await auditService.record({
       actorUserId: params.actorUserId,
@@ -589,10 +594,15 @@ export const tablesService = {
       action: 'table.deleted',
       targetType: 'Table',
       targetId: table._id,
-      metadata: { tableNumber: table.tableNumber, ipAddress: params.meta.ipAddress },
+      metadata: {
+        tableNumber: table.tableNumber,
+        permanent: Boolean(params.permanent),
+        qrDeleted: true,
+        ipAddress: params.meta.ipAddress,
+      },
     });
 
-    return { mode: 'deleted' as const };
+    return { mode: 'deleted' as const, qrDeleted: true };
   },
 
   async listActiveSessions(restaurantId: string) {

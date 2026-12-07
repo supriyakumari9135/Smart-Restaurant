@@ -135,10 +135,12 @@ export const updateTableStatus = asyncHandler(
 );
 
 export const deleteTable = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const permanent = String(req.query.permanent ?? '').toLowerCase() === 'true';
   const result = await tablesService.deleteOrDeactivateTable({
     restaurantId: req.tenant!.restaurantId,
     tableId: String(req.params.id),
     actorUserId: req.auth!.userId,
+    permanent,
     meta: { ipAddress: req.ip, userAgent: req.get('user-agent') },
   });
 
@@ -147,7 +149,7 @@ export const deleteTable = asyncHandler(async (req: Request, res: Response): Pro
     message:
       result.mode === 'deactivated'
         ? 'Table deactivated to preserve historical dining records.'
-        : 'Table deleted successfully.',
+        : 'Table and QR code permanently deleted.',
     data: result,
   });
 });
