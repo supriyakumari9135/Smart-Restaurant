@@ -15,6 +15,7 @@ import {
   SubscriptionPlan,
 } from '../../models/subscriptionPlan.model';
 import { ACCOUNT_STATUSES, IUser, User } from '../../models/user.model';
+import { accountDeletionService } from '../../services/accountDeletion.service';
 import { auditService } from '../../services/audit.service';
 import { emailService } from '../../services/email.service';
 import { entitlementService } from '../../services/entitlement.service';
@@ -998,6 +999,42 @@ export const getSystemHealthTelemetry = asyncHandler(
       success: true,
       message: 'System health telemetry loaded.',
       data,
+    });
+  }
+);
+
+export const reviewDeletionRequestSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const listDeletionRequestsAdmin = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const items = await accountDeletionService.listDeletionRequestsForAdmin(status);
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Account deletion requests fetched successfully.',
+      data: items,
+    });
+  }
+);
+
+export const reviewDeletionRequestAdmin = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const result = await accountDeletionService.reviewDeletionRequestByAdmin({
+      requestId: String(req.params.id),
+      actorUserId: req.auth!.userId,
+      decision: req.body.decision,
+      note: req.body.note,
+    });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message:
+        req.body.decision === 'APPROVE'
+          ? 'Deletion request approved and all restaurant/owner data has been permanently deleted.'
+          : 'Deletion request declined.',
+      data: result,
     });
   }
 );

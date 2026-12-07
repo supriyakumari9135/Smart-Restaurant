@@ -1,7 +1,15 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, FileCheck2, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import * as React from 'react';
 import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
@@ -43,6 +51,34 @@ export default function SuperAdminOnboardingPage() {
     queryKey: ['admin', 'users', 'pending-verification'],
     queryFn: () =>
       adminService.listUsers({ status: 'PENDING_VERIFICATION', limit: 100 }),
+  });
+
+  const deletionRequestsQuery = useQuery({
+    queryKey: ['admin', 'deletion-requests'],
+    queryFn: () => adminService.listDeletionRequests('ALL'),
+  });
+
+  const deletionReviewMutation = useMutation({
+    mutationFn: ({
+      requestId,
+      decision,
+      note,
+    }: {
+      requestId: string;
+      decision: 'APPROVE' | 'REJECT';
+      note?: string;
+    }) => adminService.reviewDeletionRequest(requestId, { decision, note }),
+    onSuccess: async () => {
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'deletion-requests'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'restaurants'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'subscriptions'] }),
+      ]);
+    },
+    onError: (e) => setActionError(extractApiErrorMessage(e)),
   });
 
   const accountReviewMutation = useMutation({
@@ -222,6 +258,136 @@ export default function SuperAdminOnboardingPage() {
                         Reject
                       </Button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Account & Data Deletion Requests */}
+        <Card className="border-rose-200/80">
+          <CardContent className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trash2 className="h-4 w-4 text-rose-600" />
+                <h2 className="text-sm font-bold text-[#111827]">
+                  Account &amp; Data Deletion Requests
+                </h2>
+              </div>
+              <Badge
+                variant={
+                  (deletionRequestsQuery.data ?? []).some((d) => d.status === 'PENDING')
+                    ? 'red'
+                    : 'green'
+                }
+              >
+                {(deletionRequestsQuery.data ?? []).filter((d) => d.status === 'PENDING').length}{' '}
+                Pending Deletion
+              </Badge>
+            </div>
+
+            {deletionRequestsQuery.isLoading ? (
+              <LoadingState variant="skeleton" rows={2} />
+            ) : (deletionRequestsQuery.data ?? []).length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                No account or restaurant deletion requests submitted.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {(deletionRequestsQuery.data ?? []).map((reqItem) => (
+                  <div
+                    key={reqItem.id}
+                    className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                      reqItem.status === 'PENDING'
+                        ? 'border-rose-200 bg-rose-50/40'
+                        : 'border-[#E5E7EB] bg-slate-50/60'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#111827]">
+                          {reqItem.restaurantName}
+                        </span>
+                        <Badge
+                          variant={
+                            reqItem.status === 'PENDING'
+                              ? 'red'
+                              : reqItem.status === 'APPROVED'
+                                ? 'green'
+                                : 'neutral'
+                          }
+                        >
+                          {reqItem.status}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-[#64748B]">
+                        Owner: {reqItem.ownerName} ({reqItem.ownerEmail}) · Requested{' '}
+                        {new Date(reqItem.createdAt).toLocaleString('en-IN')}
+                      </p>
+                      {reqItem.reason && (
+                        <p className="mt-0.5 text-xs text-[#374151]">
+                          Reason: {reqItem.reason}
+                        </p>
+                      )}
+                      {reqItem.adminNote && (
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">
+                          Admin Note: {reqItem.adminNote}
+                        </p>
+                      )}
+                    </div>
+
+                    {reqItem.status === 'PENDING' && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={deletionReviewMutation.isPending}
+                          onClick={() => {
+                            if (
+                              typeof window !== 'undefined' &&
+                              !window.confirm(
+                                `Permanently delete "${reqItem.restaurantName}" and all associated data? This cannot be undone.`
+                              )
+                            ) {
+                              return;
+                            }
+                            deletionReviewMutation.mutate({
+                              requestId: reqItem.id,
+                              decision: 'APPROVE',
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Approve &amp; Delete Data
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={deletionReviewMutation.isPending}
+                          onClick={() => {
+                            const note =
+                              typeof window !== 'undefined'
+                                ? window.prompt(
+                                    'Optional reason for declining deletion request:',
+                                    ''
+                                  )
+                                : '';
+                            if (note === null) return;
+                            deletionReviewMutation.mutate({
+                              requestId: reqItem.id,
+                              decision: 'REJECT',
+                              note: note.trim() || undefined,
+                            });
+                          }}
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Decline
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

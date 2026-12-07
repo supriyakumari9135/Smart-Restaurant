@@ -2,6 +2,22 @@ import { apiClient } from '@/lib/api-client';
 import { ApiResponse } from '@/types/api';
 import { FullRestaurantProfile, RestaurantSettingsData } from '@/types/phase3';
 
+export interface DeletionRequestRecord {
+  id: string;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantSlug: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  reason?: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  adminNote?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const restaurantService = {
   async getProfile(): Promise<FullRestaurantProfile> {
     const res = await apiClient.get<ApiResponse<{ restaurant: FullRestaurantProfile }>>(
@@ -66,5 +82,30 @@ export const restaurantService = {
       payload
     );
     return res.data.data!.settings;
+  },
+
+  async getDeletionRequest(): Promise<DeletionRequestRecord | null> {
+    const res = await apiClient.get<ApiResponse<{ deletionRequest: DeletionRequestRecord | null }>>(
+      '/restaurants/deletion-request'
+    );
+    return res.data.data?.deletionRequest ?? null;
+  },
+
+  async submitDeletionRequest(payload: {
+    confirmText: string;
+    reason?: string;
+  }): Promise<DeletionRequestRecord> {
+    const res = await apiClient.post<ApiResponse<{ deletionRequest: DeletionRequestRecord }>>(
+      '/restaurants/deletion-request',
+      payload
+    );
+    return res.data.data!.deletionRequest;
+  },
+
+  async cancelDeletionRequest(): Promise<DeletionRequestRecord> {
+    const res = await apiClient.delete<ApiResponse<{ deletionRequest: DeletionRequestRecord }>>(
+      '/restaurants/deletion-request'
+    );
+    return res.data.data!.deletionRequest;
   },
 };

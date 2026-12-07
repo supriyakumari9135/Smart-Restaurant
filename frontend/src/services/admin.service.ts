@@ -604,4 +604,38 @@ export const adminService = {
     const res = await apiClient.put<ApiResponse<unknown>>('/admin/settings', payload);
     return res.data.data;
   },
+
+  async listDeletionRequests(status?: string) {
+    const res = await apiClient.get<
+      ApiResponse<
+        {
+          id: string;
+          restaurantId: string;
+          restaurantName: string;
+          restaurantSlug: string;
+          ownerId: string;
+          ownerName: string;
+          ownerEmail: string;
+          reason?: string | null;
+          status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+          adminNote?: string | null;
+          reviewedAt?: string | null;
+          deletionSummary?: Record<string, number> | null;
+          createdAt: string;
+        }[]
+      >
+    >('/admin/deletion-requests', { params: status ? { status } : undefined });
+    return res.data.data ?? [];
+  },
+
+  async reviewDeletionRequest(
+    requestId: string,
+    payload: { decision: 'APPROVE' | 'REJECT'; note?: string }
+  ) {
+    const res = await apiClient.patch<ApiResponse<unknown>>(
+      `/admin/deletion-requests/${requestId}/review`,
+      payload
+    );
+    return res.data.data;
+  },
 };

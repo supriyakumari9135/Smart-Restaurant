@@ -168,6 +168,11 @@ export const updateRestaurantSettingsSchema = z.object({
     .optional(),
 });
 
+export const requestDeletionSchema = z.object({
+  confirmText: z.string().trim().min(1, 'Please type DELETE to confirm'),
+  reason: optionalTrimmed(500),
+});
+
 export type UpdateRestaurantFullProfileInput = z.infer<
   typeof updateRestaurantFullProfileSchema
 >;

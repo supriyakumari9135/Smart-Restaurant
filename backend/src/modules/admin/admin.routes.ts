@@ -31,12 +31,15 @@ import {
   listAdminAuditLogs,
   listAllRestaurants,
   listAllUsers,
+  listDeletionRequestsAdmin,
   listPlans,
   listPlatformInvoices,
   listPlatformPayments,
   listSubscriptionPayments,
   listSubscriptions,
   reconcileSubscriptionPaymentsAdmin,
+  reviewDeletionRequestAdmin,
+  reviewDeletionRequestSchema,
   reviewOwnerRegistration,
   reviewOwnerRegistrationSchema,
   sendIntegrationTestEmail,
@@ -263,6 +266,19 @@ adminRouter.get(
   '/system-health',
   requirePermission(PERMISSIONS.ADMIN_DASHBOARD_READ),
   getSystemHealthTelemetry
+);
+
+adminRouter.get(
+  '/deletion-requests',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_READ),
+  listDeletionRequestsAdmin
+);
+
+adminRouter.patch(
+  '/deletion-requests/:id/review',
+  requirePermission(PERMISSIONS.ADMIN_RESTAURANTS_MANAGE),
+  validateRequest({ body: reviewDeletionRequestSchema }),
+  reviewDeletionRequestAdmin
 );
 
 export { adminRouter };

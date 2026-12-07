@@ -1,7 +1,16 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCircle2, Globe, QrCode, Save, Utensils } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Globe,
+  QrCode,
+  Save,
+  Trash2,
+  Utensils,
+} from 'lucide-react';
 import * as React from 'react';
 import { ChangePasswordCard } from '@/components/auth/change-password-card';
 import { ProtectedRoute } from '@/components/auth/protected-route';
@@ -320,6 +329,164 @@ function RestaurantSettingsForm({
   );
 }
 
+function AccountDeletionRequestCard() {
+  const queryClient = useQueryClient();
+  const [confirmText, setConfirmText] = React.useState('');
+  const [reason, setReason] = React.useState('');
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = React.useState<string | null>(null);
+
+  const deletionQuery = useQuery({
+    queryKey: ['restaurant', 'deletion-request'],
+    queryFn: () => restaurantService.getDeletionRequest(),
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: () =>
+      restaurantService.submitDeletionRequest({
+        confirmText: confirmText.trim(),
+        reason: reason.trim() || undefined,
+      }),
+    onSuccess: async () => {
+      setErrorMsg(null);
+      setConfirmText('');
+      setReason('');
+      setSuccessMsg(
+        'Your deletion request has been submitted to Super Admin. Your ID and restaurant data will be permanently deleted once approved.'
+      );
+      await queryClient.invalidateQueries({ queryKey: ['restaurant', 'deletion-request'] });
+    },
+    onError: (err) => {
+      setSuccessMsg(null);
+      setErrorMsg(extractApiErrorMessage(err));
+    },
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: () => restaurantService.cancelDeletionRequest(),
+    onSuccess: async () => {
+      setErrorMsg(null);
+      setSuccessMsg('Pending deletion request withdrawn.');
+      await queryClient.invalidateQueries({ queryKey: ['restaurant', 'deletion-request'] });
+    },
+    onError: (err) => setErrorMsg(extractApiErrorMessage(err)),
+  });
+
+  const latest = deletionQuery.data;
+
+  return (
+    <Card className="border-rose-200 bg-rose-50/30">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-rose-900">
+          <Trash2 className="h-5 w-5 text-rose-600" />
+          Request Account &amp; Data Deletion
+        </CardTitle>
+        <CardDescription className="text-rose-800/80">
+          Submit a request to permanently delete your restaurant ID, owner account, menus, tables,
+          orders, and billing records. Deletion takes effect after Super Admin approval.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {errorMsg && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-[#EF4444]">
+            {errorMsg}
+          </div>
+        )}
+        {successMsg && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+            {successMsg}
+          </div>
+        )}
+
+        {latest?.status === 'PENDING' ? (
+          <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Badge variant="yellow">PENDING ADMIN APPROVAL</Badge>
+                <span className="font-bold text-amber-950">
+                  Requested {new Date(latest.createdAt).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <p className="text-amber-900">
+                Your restaurant ID and data are scheduled for permanent deletion once reviewed and
+                approved by Super Admin.
+              </p>
+              {latest.reason && (
+                <p className="text-amber-800">Reason: {latest.reason}</p>
+              )}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={cancelMutation.isPending}
+              onClick={() => cancelMutation.mutate()}
+            >
+              {cancelMutation.isPending ? 'Cancelling...' : 'Withdraw Request'}
+            </Button>
+          </div>
+        ) : (
+          <>
+            {latest?.status === 'REJECTED' && (
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700">
+                <span className="font-bold">Previous request declined:</span>{' '}
+                {latest.adminNote || 'Declined by platform administrator.'}
+              </div>
+            )}
+
+            <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-white p-3.5 text-xs text-rose-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <p>
+                Once Super Admin approves this request, your account and all restaurant data will be
+                permanently erased and cannot be recovered.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#374151]">
+                  Reason for deletion (optional)
+                </label>
+                <Input
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="e.g. Closing restaurant or switching platform"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#374151]">
+                  Type <span className="font-mono font-bold text-rose-600">DELETE</span> to confirm
+                </label>
+                <Input
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={
+                  confirmText.trim().toUpperCase() !== 'DELETE' || submitMutation.isPending
+                }
+                onClick={() => submitMutation.mutate()}
+              >
+                <Trash2 className="h-4 w-4" />
+                {submitMutation.isPending
+                  ? 'Submitting Request...'
+                  : 'Request Account & Data Deletion'}
+              </Button>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function OwnerSettingsPage() {
   const queryClient = useQueryClient();
   const { activeMembership, hasPermission } = useAuth();
@@ -359,6 +526,8 @@ export default function OwnerSettingsPage() {
         )}
 
         <ChangePasswordCard />
+
+        {activeMembership?.role === USER_ROLES.OWNER && <AccountDeletionRequestCard />}
       </div>
     </ProtectedRoute>
   );

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { HTTP_STATUS } from '../../constants/httpStatus';
+import { accountDeletionService } from '../../services/accountDeletion.service';
 import { entitlementService } from '../../services/entitlement.service';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { restaurantsService } from './restaurants.service';
@@ -88,6 +89,54 @@ export const getRestaurantEntitlements = asyncHandler(
       success: true,
       message: 'Restaurant subscription entitlements loaded.',
       data: entitlements,
+    });
+  }
+);
+
+export const getDeletionRequest = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const deletionRequest = await accountDeletionService.getLatestRequestForRestaurant(
+      req.tenant!.restaurantId
+    );
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Deletion request status fetched.',
+      data: { deletionRequest },
+    });
+  }
+);
+
+export const submitDeletionRequest = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const deletionRequest = await accountDeletionService.submitDeletionRequest({
+      restaurantId: req.tenant!.restaurantId,
+      actorUserId: req.auth!.userId,
+      actorRole: req.tenant!.role,
+      confirmText: req.body.confirmText,
+      reason: req.body.reason,
+    });
+
+    res.status(HTTP_STATUS.CREATED).json({
+      success: true,
+      message:
+        'Account and data deletion request submitted for Super Admin approval.',
+      data: { deletionRequest },
+    });
+  }
+);
+
+export const cancelDeletionRequest = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const deletionRequest = await accountDeletionService.cancelPendingDeletionRequest({
+      restaurantId: req.tenant!.restaurantId,
+      actorUserId: req.auth!.userId,
+    });
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Deletion request cancelled.',
+      data: { deletionRequest },
     });
   }
 );
