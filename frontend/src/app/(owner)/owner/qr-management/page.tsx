@@ -99,7 +99,7 @@ export default function OwnerQrManagementPage() {
 
   const cardBranding = React.useMemo(
     () => ({
-      restaurantName: brandingMeta?.restaurantName ?? 'Smart Restaurant',
+      restaurantName: brandingMeta?.restaurantName ?? 'Restroonly',
       logo: brandingMeta?.logo,
       primaryColor: brandingMeta?.primaryColor ?? '#2563EB',
       secondaryColor: brandingMeta?.secondaryColor ?? '#8B5CF6',

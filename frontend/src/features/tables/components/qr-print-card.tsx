@@ -98,7 +98,7 @@ export function QrPrintCard({
         </div>
 
         <div className="w-full border-t border-[#E5E7EB] bg-[#F8FAFC] px-4 py-2 text-[10px] font-medium text-[#64748B]">
-          Smart Restaurant OS · QR v{qrVersion}
+          Restroonly · QR v{qrVersion}
         </div>
       </div>
     );

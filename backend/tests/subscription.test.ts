@@ -233,7 +233,7 @@ describe('Subscription Management, Automation, Notifications & Access Control', 
     await testStage(
       3,
       'Subscription Expires in 3 Days',
-      'Your Smart Restaurant OS subscription will expire in 3 days. Renew now to continue uninterrupted restaurant operations.'
+      'Your Restroonly subscription will expire in 3 days. Renew now to continue uninterrupted restaurant operations.'
     );
     await testStage(
       2,

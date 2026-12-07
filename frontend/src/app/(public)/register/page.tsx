@@ -85,7 +85,7 @@ export default function RegisterPage() {
           <div className="space-y-4">
             <Badge variant="green">Owner Registration</Badge>
             <h1 className="text-2xl font-bold tracking-tight text-[#111827]">
-              Launch Your Digital Restaurant OS
+              Launch Your Restaurant on Restroonly
             </h1>
             <p className="text-sm leading-relaxed text-[#64748B]">
               Submit your restaurant owner account request. No email OTP is required — our platform
@@ -342,7 +342,7 @@ export default function RegisterPage() {
                       {...register('acceptTerms')}
                     />
                     <span>
-                      I accept the Smart Restaurant OS{' '}
+                      I accept the Restroonly{' '}
                       <span className="font-semibold text-[#111827]">Terms of Service</span> and{' '}
                       <span className="font-semibold text-[#111827]">Multi-Tenant Data Policy</span>.
                     </span>

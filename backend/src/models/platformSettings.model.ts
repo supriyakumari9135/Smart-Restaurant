@@ -24,7 +24,7 @@ const platformSettingsSchema = new Schema<IPlatformSettings>(
     expiringSoonDays: { type: Number, default: 5, min: 1, max: 30 },
     gracePeriodDays: { type: Number, default: 7, min: 0, max: 60 },
     maintenanceMode: { type: Boolean, default: false },
-    supportEmail: { type: String, default: 'support@smartrestaurantos.local', trim: true },
+    supportEmail: { type: String, default: 'support@restroonly.local', trim: true },
     allowSelfServiceRegistration: { type: Boolean, default: true },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },

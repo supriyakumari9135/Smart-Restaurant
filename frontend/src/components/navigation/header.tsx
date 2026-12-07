@@ -91,7 +91,7 @@ export function Header({
         )}
         {leftSlot ?? (
           <div className="truncate text-sm font-semibold text-[#111827]">
-            {title ?? 'Smart Restaurant OS'}
+            {title ?? 'Restroonly'}
           </div>
         )}
       </div>

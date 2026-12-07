@@ -64,7 +64,7 @@ export default function OnboardingStep3Page() {
             <div className="relative">
               <ImageIcon className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" />
               <Input
-                placeholder="/icons/brand-mark.svg"
+                placeholder="/logo.png"
                 className="pl-10"
                 {...register('logo')}
               />

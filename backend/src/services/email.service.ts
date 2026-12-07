@@ -52,7 +52,7 @@ function buildEmailLayout(params: {
     <table width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px;">
       <tr>
         <td>
-          <div style="font-size:13px;font-weight:700;color:#2563EB;letter-spacing:0.04em;text-transform:uppercase;">Smart Restaurant OS</div>
+          <div style="font-size:13px;font-weight:700;color:#EA580C;letter-spacing:0.04em;text-transform:uppercase;">Restroonly</div>
           <h1 style="margin:12px 0 8px;font-size:22px;color:#111827;">${escapeHtml(params.heading)}</h1>
           <p style="margin:0 0 16px;font-size:15px;color:#374151;">${escapeHtml(params.greeting)}</p>
           <div style="font-size:14px;line-height:1.6;color:#4B5563;">${params.bodyHtml}</div>
@@ -170,7 +170,7 @@ export const emailService = {
 
   async sendWelcomeEmail(params: { to: string; name: string }): Promise<EmailSendResult> {
     const html = buildEmailLayout({
-      heading: 'Welcome to Smart Restaurant OS',
+      heading: 'Welcome to Restroonly!',
       greeting: `Hi ${params.name},`,
       bodyHtml:
         '<p>Your restaurant workspace account has been verified. Complete your restaurant onboarding to launch QR dining, kitchen display, and team collaboration.</p>',
@@ -178,7 +178,7 @@ export const emailService = {
 
     return dispatchEmail({
       to: params.to,
-      subject: 'Welcome to Smart Restaurant OS',
+      subject: 'Welcome to Restroonly!',
       template: 'welcome',
       html,
     });
@@ -194,14 +194,14 @@ export const emailService = {
       heading: 'Verify your email address',
       greeting: `Hi ${params.name},`,
       bodyHtml:
-        '<p>Please confirm your email address to activate your Smart Restaurant OS owner account and begin restaurant onboarding.</p><p>This verification link expires in 24 hours.</p>',
+        '<p>Please confirm your email address to activate your Restroonly owner account and begin restaurant onboarding.</p><p>This verification link expires in 24 hours.</p>',
       ctaLabel: 'Verify Email Address',
       ctaUrl: verifyUrl,
     });
 
     return dispatchEmail({
       to: params.to,
-      subject: 'Verify your Smart Restaurant OS email',
+      subject: 'Verify your Restroonly email',
       template: 'email-verification',
       html,
       actionUrl: verifyUrl,
@@ -218,14 +218,14 @@ export const emailService = {
       heading: 'Reset your password',
       greeting: `Hi ${params.name},`,
       bodyHtml:
-        '<p>We received a request to reset your Smart Restaurant OS password. Click below to choose a new password. This link expires in 1 hour.</p>',
+        '<p>We received a request to reset your Restroonly password. Click below to choose a new password. This link expires in 1 hour.</p>',
       ctaLabel: 'Reset Password',
       ctaUrl: resetUrl,
     });
 
     return dispatchEmail({
       to: params.to,
-      subject: 'Reset your Smart Restaurant OS password',
+      subject: 'Reset your Restroonly password',
       template: 'password-reset',
       html,
       actionUrl: resetUrl,
@@ -262,7 +262,7 @@ export const emailService = {
 
     return dispatchEmail({
       to: params.to,
-      subject: `Invitation to join ${params.restaurantName} on Smart Restaurant OS`,
+      subject: `Invitation to join ${params.restaurantName} on Restroonly`,
       template: 'staff-invitation',
       html,
       actionUrl: acceptUrl,

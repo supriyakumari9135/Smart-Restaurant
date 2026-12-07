@@ -58,7 +58,7 @@ const PORTAL_CONFIGS: Record<LoginRolePortal, RolePortalConfig> = {
     badgeVariant: 'orange',
     panelBg: 'bg-gradient-to-br from-[#FFF6EE] via-white to-[#F0F7FF]',
     iconBg: 'bg-[#FFE8D6] text-[#EA580C]',
-    title: 'Welcome back to Smart Restaurant OS',
+    title: 'Welcome back to Restroonly',
     description:
       'Sign in with your email and password to access your restaurant workspace, kitchen display, or floor operations.',
     heading: 'Sign in to your account',
@@ -244,7 +244,7 @@ export function RoleLoginForm({ rolePortal }: { rolePortal: LoginRolePortal }) {
           <div className="mt-6 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] p-3">
             <Image
               src="/illustrations/login-welcome.svg"
-              alt="Smart Restaurant OS Sign In"
+              alt="Restroonly Sign In"
               width={400}
               height={320}
               className="h-auto w-full"

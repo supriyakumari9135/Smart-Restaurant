@@ -10,7 +10,7 @@ describe('Backend Foundation Health & Error Handling', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
-    expect(response.body.message).toBe('Smart Restaurant OS API is running');
+    expect(response.body.message).toBe('Restroonly API is running');
     expect(response.body.environment).toBeDefined();
     expect(response.body.database).toBeDefined();
     expect(response.headers['x-content-type-options']).toBe('nosniff');

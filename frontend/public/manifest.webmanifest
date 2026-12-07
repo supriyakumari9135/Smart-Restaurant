@@ -1,0 +1,17 @@
+{
+  "name": "Restroonly",
+  "short_name": "Restroonly",
+  "description": "One Platform. Complete Restaurant Management.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#F97316",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "2172x724",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

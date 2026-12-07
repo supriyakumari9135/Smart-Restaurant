@@ -173,7 +173,8 @@ export default function OwnerSubscriptionPage() {
         key: res.gatewayOrder.keyIdOrAppId,
         amount: res.gatewayOrder.amountMinor,
         currency: res.gatewayOrder.currency,
-        name: 'Smart Restaurant OS',
+        name: 'Restroonly',
+        image: typeof window !== 'undefined' ? `${window.location.origin}/logo.png` : '/logo.png',
         description:
           planCode === 'SIX_MONTHS'
             ? '6-Month Restaurant Subscription (₹1,194)'
@@ -246,7 +247,7 @@ export default function OwnerSubscriptionPage() {
       <div className="space-y-6">
         <PageHeader
           title="Restaurant Subscription & Plan"
-          description="Simple Indian Rupee (₹) pricing for your restaurant with full access to every Smart Restaurant OS feature."
+          description="Simple Indian Rupee (₹) pricing for your restaurant with full access to every Restroonly feature."
           badge={<Badge variant="orange">INR (₹) Plan</Badge>}
         />
 
@@ -490,7 +491,7 @@ export default function OwnerSubscriptionPage() {
                     </Badge>
                     <CardTitle className="mt-2 text-xl">Monthly Plan</CardTitle>
                     <CardDescription>
-                      Flexible monthly billing for one restaurant with full Smart Restaurant OS
+                      Flexible monthly billing for one restaurant with full Restroonly
                       features.
                     </CardDescription>
                   </CardHeader>
@@ -580,7 +581,7 @@ export default function OwnerSubscriptionPage() {
                       </li>
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="h-4 w-4 text-orange-600" />
-                        Full Smart Restaurant OS feature access
+                        Full Restroonly feature access
                       </li>
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="h-4 w-4 text-orange-600" />

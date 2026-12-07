@@ -341,8 +341,8 @@ export const reviewOwnerRegistration = asyncHandler(
       name: user.name,
       subject:
         decision === 'APPROVE'
-          ? 'Your Smart Restaurant OS account is approved!'
-          : 'Update on your Smart Restaurant OS registration request',
+          ? 'Your Restroonly account is approved!'
+          : 'Update on your Restroonly registration request',
       statusMessage:
         decision === 'APPROVE'
           ? `Your restaurant owner account (${user.registrationTrackingId ?? user.email}) has been verified and approved by admin. You can now sign in and set up your restaurant.`

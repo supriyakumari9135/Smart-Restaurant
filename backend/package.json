@@ -2,7 +2,7 @@
   "name": "smart-restaurant-os-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Smart Restaurant OS multi-tenant SaaS backend (Express + TypeScript + Mongoose + Socket.IO)",
+  "description": "Restroonly multi-tenant SaaS backend (Express + TypeScript + Mongoose + Socket.IO)",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",

@@ -151,7 +151,7 @@ export const onboardingService = {
         targetRoles: ['OWNER'],
         type: 'SUBSCRIPTION_TRIAL_ACTIVATED',
         title: `Free Trial Activated (${trialDays} Days)`,
-        message: `Your ${trialDays}-day Smart Restaurant OS free trial is active. Enjoy full platform access.`,
+        message: `Your ${trialDays}-day Restroonly free trial is active. Enjoy full platform access.`,
         targetType: 'Subscription',
         targetId: createdRestaurant.sub._id.toString(),
         deduplicationKey: `${createdRestaurant.sub._id.toString()}:TRIAL_ACTIVATED:${createdRestaurant.sub.billingPeriodKey ?? 'init'}`,

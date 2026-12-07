@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { APP_ROUTES } from '@/constants/routes';
 import { cn } from '@/lib/utils';
@@ -6,44 +7,87 @@ interface BrandLogoProps {
   href?: string;
   compact?: boolean;
   subtitle?: string;
+  size?: 'sm' | 'md' | 'lg';
+  theme?: 'light' | 'dark';
   className?: string;
 }
+
+const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', { height: string; sub: string; compactBox: string }> = {
+  sm: {
+    height: 'h-7 w-auto',
+    sub: 'text-[10px]',
+    compactBox: 'h-8 w-8',
+  },
+  md: {
+    height: 'h-9 w-auto',
+    sub: 'text-[11px]',
+    compactBox: 'h-10 w-10',
+  },
+  lg: {
+    height: 'h-11 w-auto',
+    sub: 'text-xs',
+    compactBox: 'h-11 w-11',
+  },
+};
 
 export function BrandLogo({
   href = APP_ROUTES.HOME,
   compact = false,
   subtitle,
+  size = 'md',
+  theme = 'light',
   className,
 }: BrandLogoProps) {
+  const s = SIZE_CLASSES[size];
+
   return (
     <Link
       href={href}
-      className={cn('group inline-flex items-center gap-2.5 focus:outline-none', className)}
+      className={cn('group inline-flex flex-col justify-center focus:outline-none', className)}
     >
-      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FB923C] via-[#F97316] to-[#EA580C] text-white shadow-[0_6px_16px_-4px_rgba(249,115,22,0.45)] transition-transform duration-200 group-hover:scale-105">
-        {/* Crisp Serving Cloche Icon */}
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          className="h-5 w-5"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+      {compact ? (
+        <span
+          className={cn(
+            'relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-2xs transition-transform duration-200 group-hover:scale-105',
+            s.compactBox
+          )}
         >
-          <path d="M12 4a1.5 1.5 0 0 1 1.5 1.5V6a7 7 0 0 1 6.5 7H4a7 7 0 0 1 6.5-7v-.5A1.5 1.5 0 0 1 12 4Z" />
-          <path d="M2 16.5h20" />
-          <path d="M6 19.5h12" />
-        </svg>
-      </span>
-      {!compact && (
-        <span className="flex flex-col leading-tight">
-          <span className="text-[15px] font-extrabold tracking-tight text-[#111827]">
-            Smart Restaurant <span className="text-[#F97316]">OS</span>
+          <Image
+            src="/logo.png"
+            alt="Restroonly"
+            width={64}
+            height={22}
+            priority
+            className="h-full w-full object-contain"
+          />
+        </span>
+      ) : (
+        <span className="flex flex-col items-start gap-0.5 leading-tight">
+          <span
+            className={cn(
+              'inline-flex items-center',
+              theme === 'dark' && 'rounded-xl bg-white px-2.5 py-1 shadow-xs'
+            )}
+          >
+            <Image
+              src="/logo.png"
+              alt="Restroonly"
+              width={180}
+              height={60}
+              priority
+              className={cn('object-contain transition-opacity duration-200 group-hover:opacity-90', s.height)}
+            />
           </span>
           {subtitle && (
-            <span className="text-[11px] font-medium text-[#64748B]">{subtitle}</span>
+            <span
+              className={cn(
+                'font-medium',
+                s.sub,
+                theme === 'dark' ? 'text-slate-400' : 'text-[#64748B]'
+              )}
+            >
+              {subtitle}
+            </span>
           )}
         </span>
       )}

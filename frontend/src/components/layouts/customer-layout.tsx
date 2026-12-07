@@ -22,7 +22,7 @@ export function CustomerLayout({
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={APP_ROUTES.HOME}
-              aria-label="Back to Smart Restaurant OS Home"
+              aria-label="Back to Restroonly Home"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#111827]"
             >
               <ArrowLeft className="h-4 w-4" />

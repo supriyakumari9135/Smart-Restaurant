@@ -47,7 +47,7 @@ const envSchema = z
       .preprocess(emptyStringToUndefined, z.enum(['preview', 'smtp', 'disabled']).default('preview')),
     EMAIL_FROM: z.preprocess(
       emptyStringToUndefined,
-      z.string().trim().default('no-reply@smartrestaurantos.local')
+      z.string().trim().default('no-reply@restroonly.local')
     ),
     EMAIL_API_KEY: optionalNonEmptyString,
     EMAIL_VERIFICATION_URL: z.preprocess(

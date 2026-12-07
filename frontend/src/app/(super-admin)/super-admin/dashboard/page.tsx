@@ -200,7 +200,7 @@ export default function SuperAdminDashboardPage() {
               Super Admin Dashboard
             </h1>
             <p className="text-sm text-[#64748B]">
-              Complete real-time control of your Smart Restaurant OS SaaS platform
+              Complete real-time control of your Restroonly SaaS platform
             </p>
           </div>
           <div className="flex items-center gap-2">

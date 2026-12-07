@@ -1,4 +1,4 @@
-# Smart Restaurant OS — Razorpay Subscription Payment Integration Guide
+# Restroonly — Razorpay Subscription Payment Integration Guide
 
 > **Scope**: End-to-end Razorpay subscription payment architecture covering backend SDK integration, HMAC signature verification, raw-body webhooks, idempotency, payment reconciliation, MongoDB schemas, and production deployment.
 

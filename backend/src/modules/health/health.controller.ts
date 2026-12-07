@@ -6,7 +6,7 @@ import { HTTP_STATUS } from '../../constants/httpStatus';
 export const getHealthStatus = (_req: Request, res: Response): void => {
   res.status(HTTP_STATUS.OK).json({
     success: true,
-    message: 'Smart Restaurant OS API is running',
+    message: 'Restroonly API is running',
     environment: env.NODE_ENV,
     timestamp: new Date().toISOString(),
     database: {

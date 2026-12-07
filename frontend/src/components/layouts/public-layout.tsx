@@ -45,7 +45,7 @@ export function PublicLayout({ children, showFooter = true }: PublicLayoutProps)
     <div className="flex min-h-screen flex-col bg-white text-[#111827]">
       <header className="sticky top-0 z-40 border-b border-[#F1F5F9] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <BrandLogo subtitle="Digital Restaurant Platform" />
+          <BrandLogo subtitle="Everything Your Restaurant Needs." />
 
           <nav className="hidden items-center gap-1.5 lg:flex" aria-label="Primary Navigation">
             {HEADER_LINKS.map((link) => {
@@ -125,10 +125,9 @@ export function PublicLayout({ children, showFooter = true }: PublicLayoutProps)
         <footer className="border-t border-[#E5E7EB] bg-[#F8FAFC]">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-12 lg:px-8">
             <div className="space-y-3 md:col-span-5">
-              <BrandLogo subtitle="Multi-Tenant SaaS Restaurant Operating System" />
+              <BrandLogo subtitle="One Platform. Complete Restaurant Management." />
               <p className="max-w-sm text-xs leading-relaxed text-[#64748B]">
-                Unified QR ordering, real-time Kitchen Display System, waiter workflows, table QR
-                orchestration, cash/online billing, and SaaS analytics on one modern platform.
+                Restroonly is an all-in-one restaurant management and digital ordering platform unifying QR ordering, digital menus, Kitchen Display System, staff workflows, billing, subscriptions, and analytics.
               </p>
             </div>
 

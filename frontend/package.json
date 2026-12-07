@@ -2,7 +2,7 @@
   "name": "smart-restaurant-os-frontend",
   "version": "1.0.0",
   "private": true,
-  "description": "Smart Restaurant OS multi-tenant SaaS frontend (Next.js App Router + TypeScript + Tailwind CSS)",
+  "description": "Restroonly multi-tenant SaaS frontend (Next.js App Router + TypeScript + Tailwind CSS)",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

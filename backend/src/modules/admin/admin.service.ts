@@ -756,7 +756,7 @@ export const adminService = {
     const result = await emailService.sendAccountStatusNotification({
       to: params.toEmail.trim().toLowerCase(),
       name: 'Platform Administrator',
-      subject: 'Smart Restaurant OS — Integration Test Email',
+      subject: 'Restroonly — Integration Test Email',
       statusMessage: `Triggered at ${new Date().toISOString()} from Super Admin Integrations Console.`,
     });
 

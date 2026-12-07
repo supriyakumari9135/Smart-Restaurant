@@ -127,7 +127,7 @@ export const exportAnalyticsCsv = asyncHandler(
     });
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="smart-restaurant-report.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="restroonly-report.csv"');
     res.status(HTTP_STATUS.OK).send(csv);
   }
 );

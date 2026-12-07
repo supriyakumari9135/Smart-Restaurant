@@ -274,7 +274,7 @@ export default function PublicQrLandingPage() {
 
         {/* Footer */}
         <p className="text-center text-xs font-medium text-[#64748B]">
-          Powered by <span className="font-bold text-[#EA580C]">Smart Restaurant OS</span>
+          Powered by <span className="font-bold text-[#EA580C]">Restroonly</span>
         </p>
       </div>
     </main>

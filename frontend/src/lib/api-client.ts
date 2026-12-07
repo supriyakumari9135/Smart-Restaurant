@@ -54,7 +54,7 @@ export function extractApiErrorMessage(error: unknown): string {
       return 'Request timed out. Please try again.';
     }
     if (!error.response) {
-      return 'Unable to reach Smart Restaurant OS server. Please check your connection.';
+      return 'Unable to reach Restroonly server. Please check your connection.';
     }
   }
 

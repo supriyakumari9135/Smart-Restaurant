@@ -135,31 +135,12 @@ export function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     <div className="flex h-full flex-col bg-gradient-to-b from-[#0F172A] via-[#131F38] to-[#0B1120] text-slate-300">
       {/* Sidebar Header */}
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
-        <Link href={APP_ROUTES.SUPER_ADMIN_DASHBOARD} className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FB923C] to-[#EA580C] text-white shadow-md shadow-orange-500/30">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-5 w-5"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 4a1.5 1.5 0 0 1 1.5 1.5V6a7 7 0 0 1 6.5 7H4a7 7 0 0 1 6.5-7v-.5A1.5 1.5 0 0 1 12 4Z" />
-              <path d="M2 16.5h20" />
-            </svg>
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-sm font-extrabold tracking-tight text-white">
-              Smart Restaurant <span className="text-[#FB923C]">OS</span>
-            </span>
-            <span className="text-[10px] font-medium text-slate-400">
-              Digital Restaurant Platform
-            </span>
-          </span>
-        </Link>
+        <BrandLogo
+          href={APP_ROUTES.SUPER_ADMIN_DASHBOARD}
+          theme="dark"
+          size="sm"
+          subtitle="Everything Your Restaurant Needs."
+        />
         <button
           type="button"
           onClick={() => setMobileOpen(false)}

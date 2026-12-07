@@ -685,6 +685,10 @@ export default function CustomerQrOrderingPage() {
             />
           </div>
         </div>
+
+        <p className="pt-2 text-center text-[11px] font-medium text-[#94A3B8]">
+          Powered by <span className="font-bold text-[#EA580C]">Restroonly</span>
+        </p>
       </div>
 
       {/* Mobile Sticky Bottom Cart CTA */}

@@ -2,7 +2,7 @@
   "name": "smart-restaurant-os",
   "version": "1.0.0",
   "private": true,
-  "description": "Smart Restaurant OS — Multi-Tenant SaaS Digital Restaurant Operating Platform (Phase 1 Foundation)",
+  "description": "Restroonly — One Platform. Complete Restaurant Management.",
   "scripts": {
     "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
     "dev": "concurrently -n BACKEND,FRONTEND -c cyan,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",

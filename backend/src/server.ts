@@ -73,7 +73,7 @@ async function bootstrap(): Promise<void> {
 
   httpServer.listen(env.PORT, () => {
     startSubscriptionScheduler();
-    logger.info('Smart Restaurant OS Backend started', {
+    logger.info('Restroonly Backend started', {
       port: env.PORT,
       environment: env.NODE_ENV,
       healthEndpoint: `http://localhost:${env.PORT}/api/v1/health`,

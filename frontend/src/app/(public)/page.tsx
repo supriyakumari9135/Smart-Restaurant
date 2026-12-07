@@ -264,7 +264,7 @@ export default function LandingPage() {
                 <div className="relative overflow-hidden rounded-3xl bg-white p-2 sm:p-3">
                   <Image
                     src="/illustrations/hero-qr-showcase.jpg"
-                    alt="Smart Restaurant OS Table QR Standee and Mobile Menu"
+                    alt="Restroonly Table QR Standee and Mobile Menu"
                     width={960}
                     height={720}
                     priority
@@ -464,7 +464,7 @@ export default function LandingPage() {
                 Inspect Every Workspace Screen
               </h2>
               <p className="mt-1 text-sm text-[#64748B]">
-                Navigate directly into each responsive interface built across Smart Restaurant OS.
+                Navigate directly into each responsive interface built across Restroonly.
               </p>
             </div>
           </div>

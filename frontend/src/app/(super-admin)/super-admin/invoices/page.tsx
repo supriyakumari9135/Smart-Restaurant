@@ -38,7 +38,7 @@ export default function SuperAdminInvoicesPage() {
       <div className="space-y-6">
         <PageHeader
           title="Invoices & Platform Payments Ledger"
-          description="Monitor real tenant bills and cash/online payment transactions across Smart Restaurant OS."
+          description="Monitor real tenant bills and cash/online payment transactions across Restroonly."
           actions={
             <div className="flex gap-2">
               <Button

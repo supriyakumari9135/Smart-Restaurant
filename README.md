@@ -1,6 +1,8 @@
-# Smart Restaurant OS
+# Restroonly
 
-**Smart Restaurant OS** is a multi-tenant SaaS Digital Restaurant Operating Platform built as an independent Next.js App Router frontend and Express.js + TypeScript + MongoDB Atlas modular monolithic backend.
+**Restroonly** — *One Platform. Complete Restaurant Management.*
+
+Restroonly is an all-in-one multi-tenant restaurant management and digital ordering platform built as an independent Next.js App Router frontend and Express.js + TypeScript + MongoDB Atlas modular monolithic backend.
 
 - **Phase 1**: Monorepo foundation, pure-white colorful UI design system, reusable components, Express + Mongoose + Socket.IO baseline, and UI preview screens.
 - **Phase 2**: Authentication, rotating HttpOnly refresh cookies, CSRF protection, role-based access control (RBAC), multi-tenant `RestaurantMembership` data isolation, owner registration & email verification, 4-step restaurant onboarding wizard, staff invitation lifecycle, Super Admin governance, and audit logging.
@@ -41,7 +43,7 @@ copy frontend\.env.example frontend\.env.local
 - `JWT_ACCESS_SECRET=`, `JWT_REFRESH_SECRET=`, `COOKIE_SECRET=` (required min 32 chars in production)
 - `JWT_ACCESS_EXPIRES_IN=15m`, `JWT_REFRESH_EXPIRES_IN=7d`
 - `EMAIL_PROVIDER=preview` (`preview` in dev/test, `smtp` in production with SMTP URL in `EMAIL_API_KEY`)
-- `EMAIL_FROM=no-reply@smartrestaurantos.local`
+- `EMAIL_FROM=no-reply@restroonly.local`
 - `EMAIL_VERIFICATION_URL=http://localhost:3000/verify-email`
 - `PASSWORD_RESET_URL=http://localhost:3000/reset-password`
 - `INVITATION_ACCEPT_URL=http://localhost:3000/accept-invitation`

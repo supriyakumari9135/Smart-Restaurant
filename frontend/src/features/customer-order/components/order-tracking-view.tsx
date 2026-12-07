@@ -508,6 +508,10 @@ export function OrderTrackingView({
           </Link>
         </div>
       )}
+
+      <p className="pt-1 text-center text-[11px] font-medium text-[#94A3B8]">
+        Powered by <span className="font-bold text-[#EA580C]">Restroonly</span>
+      </p>
     </div>
   );
 }

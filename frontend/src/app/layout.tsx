@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import { AppProviders } from '@/lib/providers';
 import './globals.css';
@@ -9,10 +9,44 @@ const inter = Inter({
   variable: '--font-inter',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#F97316',
+};
+
 export const metadata: Metadata = {
-  title: 'Smart Restaurant OS — Digital Restaurant Operating Platform',
+  title: {
+    default: 'Restroonly — Complete Restaurant Management Platform',
+    template: '%s | Restroonly',
+  },
   description:
-    'Multi-tenant SaaS restaurant operating platform unifying QR dining menus, kitchen display systems, table operations, staff workflows, and real-time analytics.',
+    'Manage restaurant operations, QR ordering, digital menus, kitchen workflows, staff, subscriptions and analytics with Restroonly.',
+  applicationName: 'Restroonly',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/logo.png',
+    shortcut: '/logo.png',
+    apple: '/logo.png',
+  },
+  appleWebApp: {
+    capable: true,
+    title: 'Restroonly',
+    statusBarStyle: 'default',
+  },
+  openGraph: {
+    title: 'Restroonly — Complete Restaurant Management Platform',
+    description:
+      'One Platform. Complete Restaurant Management. Unify QR ordering, digital menus, kitchen workflows, tables, billing, and analytics.',
+    siteName: 'Restroonly',
+    type: 'website',
+    images: ['/logo.png'],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Restroonly — Complete Restaurant Management Platform',
+    description:
+      'Manage restaurant operations, QR ordering, digital menus, kitchen workflows, staff, subscriptions and analytics with Restroonly.',
+    images: ['/logo.png'],
+  },
 };
 
 export default function RootLayout({

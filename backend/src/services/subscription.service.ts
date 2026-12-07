@@ -37,7 +37,7 @@ const REMINDER_STAGES = [
     daysMax: 3,
     title: 'Subscription Expires in 3 Days',
     message:
-      'Your Smart Restaurant OS subscription will expire in 3 days. Renew now to continue uninterrupted restaurant operations.',
+      'Your Restroonly subscription will expire in 3 days. Renew now to continue uninterrupted restaurant operations.',
   },
   {
     stage: '2_DAYS' as const,
@@ -83,7 +83,7 @@ export const DEFAULT_INR_PLANS = [
     code: 'MONTHLY' as const,
     name: 'Monthly Plan',
     description:
-      'Full access to all Smart Restaurant OS features for one restaurant, billed monthly.',
+      'Full access to all Restroonly features for one restaurant, billed monthly.',
     amount: 299,
     amountPaise: 29900,
     effectiveMonthlyAmount: 299,
@@ -140,7 +140,7 @@ export const DEFAULT_INR_PLANS = [
       'One restaurant · Renews every 6 months',
       'Effective ₹199/month (₹1,194 upfront)',
       'Save ₹600 compared to 6 monthly payments',
-      'All Smart Restaurant OS features included',
+      'All Restroonly features included',
       'No table, staff or menu item limits',
     ],
     isActive: true,
@@ -248,7 +248,7 @@ export const subscriptionService = {
           expiringSoonDays: 5,
           gracePeriodDays: 7,
           maintenanceMode: false,
-          supportEmail: 'support@smartrestaurantos.local',
+          supportEmail: 'support@restroonly.local',
           allowSelfServiceRegistration: true,
         },
       },
@@ -495,7 +495,7 @@ export const subscriptionService = {
           targetRoles: ['OWNER'],
           type: 'SUBSCRIPTION_TRIAL_ACTIVATED',
           title: `Free Trial Activated (${trialDays} Days)`,
-          message: `Your ${trialDays}-day Smart Restaurant OS free trial is active until ${trialEndDate.toISOString().slice(0, 10)}.`,
+          message: `Your ${trialDays}-day Restroonly free trial is active until ${trialEndDate.toISOString().slice(0, 10)}.`,
           targetType: 'Subscription',
           targetId: sub._id.toString(),
           deduplicationKey: `${sub._id.toString()}:TRIAL_ACTIVATED:${billingPeriodKey}`,
@@ -797,7 +797,7 @@ export const subscriptionService = {
         ? 'Restaurant subscription has been cancelled. Renew your plan to resume ordering and operations.'
         : statusInfo.status === 'PAST_DUE'
           ? 'Restaurant subscription payment is past due. Complete payment to restore operations.'
-          : 'Your Smart Restaurant OS subscription or free trial has expired. Subscribe to Monthly (₹299) or 6-Month (₹1,194) plan to resume ordering and operations.';
+          : 'Your Restroonly subscription or free trial has expired. Subscribe to Monthly (₹299) or 6-Month (₹1,194) plan to resume ordering and operations.';
 
     return {
       allowed: false as const,
@@ -1179,7 +1179,7 @@ export const subscriptionService = {
         targetRoles: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         type: 'SUBSCRIPTION_ACTIVATED',
         title: `${result.payment.planName} Activated`,
-        message: `Your Smart Restaurant OS ${result.payment.planName} payment of ₹${result.payment.amount} (${refText}) on ${paidDateStr} was successful. Active until ${expiryFormatted}.`,
+        message: `Your Restroonly ${result.payment.planName} payment of ₹${result.payment.amount} (${refText}) on ${paidDateStr} was successful. Active until ${expiryFormatted}.`,
         targetType: 'Subscription',
         targetId: result.subscription?._id.toString(),
         deduplicationKey: `paid-act:${result.payment._id.toString()}`,

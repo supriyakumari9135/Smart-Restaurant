@@ -59,7 +59,7 @@ function RestaurantProfileForm({
   const [email, setEmail] = React.useState(restaurant.email);
   const [phone, setPhone] = React.useState(restaurant.phone);
   const [website, setWebsite] = React.useState(restaurant.website ?? '');
-  const [logo, setLogo] = React.useState(restaurant.logo ?? '/icons/brand-mark.svg');
+  const [logo, setLogo] = React.useState(restaurant.logo ?? '/logo.png');
   const [coverImage, setCoverImage] = React.useState(
     restaurant.coverImage ?? '/illustrations/platform-hero.svg'
   );
