@@ -198,14 +198,65 @@ export function OrderRealtimeAlerts() {
       void playSoundRef.current();
     };
 
+    const handleLegacyOrderCreated = (raw: {
+      restaurantId?: string;
+      order?: {
+        id?: string;
+        _id?: string;
+        orderNumber?: string;
+        restaurantId?: string;
+        tableId?: string;
+        tableNumber?: string;
+        tableDisplayName?: string;
+        table?: { tableNumber?: string; displayName?: string };
+        totalAmount?: number;
+        currency?: string;
+        items?: { quantity?: number }[];
+        createdAt?: string;
+        status?: string;
+      };
+    }) => {
+      const ord = raw?.order;
+      const resolvedRestaurantId = raw?.restaurantId || ord?.restaurantId;
+      const resolvedOrderId = ord?.id || ord?._id || ord?.orderNumber;
+      if (!ord || !resolvedOrderId || resolvedRestaurantId !== activeRestaurantId) {
+        return;
+      }
+      const tableNum = ord.tableNumber || ord.table?.tableNumber || '';
+      const tableName =
+        ord.tableDisplayName ||
+        ord.table?.displayName ||
+        (tableNum ? `Table ${tableNum}` : 'Table');
+      const itemCount = Array.isArray(ord.items)
+        ? ord.items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0)
+        : 1;
+
+      handleNewOrder({
+        eventId: `order-created:${resolvedOrderId}`,
+        orderId: resolvedOrderId,
+        orderNumber: ord.orderNumber || resolvedOrderId,
+        restaurantId: resolvedRestaurantId,
+        tableId: ord.tableId,
+        tableNumber: tableNum,
+        tableName,
+        totalAmount: Number(ord.totalAmount ?? 0),
+        currency: ord.currency || 'INR',
+        itemCount,
+        createdAt: ord.createdAt || new Date().toISOString(),
+        status: ord.status || 'RECEIVED',
+      });
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('new-order', handleNewOrder);
+    socket.on('order.created', handleLegacyOrderCreated);
 
     return () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('new-order', handleNewOrder);
+      socket.off('order.created', handleLegacyOrderCreated);
       setSocketConnected(false);
       socket.disconnect();
     };
@@ -224,7 +275,7 @@ export function OrderRealtimeAlerts() {
   }
 
   const showEnablePrompt =
-    enabled && !audioActivated && (!promptDismissed || autoplayBlocked);
+    enabled && ((!audioActivated && !promptDismissed) || autoplayBlocked);
 
   const resolveViewOrderHref = (): string => {
     if (role === USER_ROLES.KITCHEN) {

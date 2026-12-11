@@ -94,6 +94,28 @@ export function useOrderNotificationSound() {
     }
   }, [prefsHydrated, hydratePreferences]);
 
+  // Silently prime browser audio on the user's first interaction after a page reload
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !enabled) {
+      return;
+    }
+    const primeAudioOnGesture = () => {
+      const ctx = getSharedAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => undefined);
+      }
+      if (useOrderNotificationStore.getState().autoplayBlocked) {
+        useOrderNotificationStore.getState().setAutoplayBlocked(false);
+      }
+    };
+    window.addEventListener('pointerdown', primeAudioOnGesture, { once: true, passive: true });
+    window.addEventListener('keydown', primeAudioOnGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', primeAudioOnGesture);
+      window.removeEventListener('keydown', primeAudioOnGesture);
+    };
+  }, [enabled]);
+
   const playNotificationSound = React.useCallback(
     async (overrideVolume?: number): Promise<boolean> => {
       const state = useOrderNotificationStore.getState();
