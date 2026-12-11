@@ -34,33 +34,12 @@ import {
 } from '@/components/ui/dialog';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useKitchenSocket } from '@/hooks/use-kitchen-socket';
+import { useOrderNotificationSound } from '@/hooks/use-order-notification-sound';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { kitchenService } from '@/services/kitchen.service';
+import { useOrderNotificationStore } from '@/stores/order-notification-store';
 import { useUiStore } from '@/stores/ui-store';
 import { KitchenPriority, StaffOrderRecord } from '@/types/operations';
-
-function playKdsBeep() {
-  if (typeof window === 'undefined') return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 780;
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.26);
-  } catch {
-    // Ignore audio restriction if browser has not received user gesture
-  }
-}
 
 function formatElapsed(createdAt: string, nowMs: number): string {
   const diffSec = Math.max(0, Math.floor((nowMs - new Date(createdAt).getTime()) / 1000));
@@ -71,7 +50,9 @@ function formatElapsed(createdAt: string, nowMs: number): string {
 
 export default function KitchenDashboardPage() {
   const queryClient = useQueryClient();
-  const [soundEnabled, setSoundEnabled] = React.useState(true);
+  const { enabled: soundEnabled, testSound } = useOrderNotificationSound();
+  const setSoundEnabled = useOrderNotificationStore((s) => s.setEnabled);
+  const highlightedOrderIds = useOrderNotificationStore((s) => s.highlightedOrderIds);
   const [nowMs, setNowMs] = React.useState(() => Date.now());
   const [delayTarget, setDelayTarget] = React.useState<StaffOrderRecord | null>(null);
   const [delayMinutes, setDelayMinutes] = React.useState('10');
@@ -85,11 +66,7 @@ export default function KitchenDashboardPage() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const { connected } = useKitchenSocket(() => {
-    if (soundEnabled) {
-      playKdsBeep();
-    }
-  });
+  const { connected } = useKitchenSocket();
 
   const queueQuery = useQuery({
     queryKey: ['kitchen-queue'],
@@ -178,6 +155,7 @@ export default function KitchenDashboardPage() {
   const renderTicketCard = (order: StaffOrderRecord, column: 'NEW' | 'PREPARING' | 'READY') => {
     const isUrgent = order.kitchen.priority === 'URGENT';
     const isHigh = order.kitchen.priority === 'HIGH';
+    const isNewlyArrived = column === 'NEW' && (highlightedOrderIds[order.id] ?? 0) > nowMs;
     const nextPriority: KitchenPriority =
       order.kitchen.priority === 'NORMAL'
         ? 'HIGH'
@@ -188,7 +166,11 @@ export default function KitchenDashboardPage() {
     return (
       <div
         key={order.id}
-        className={`rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs transition-shadow hover:shadow-md ${
+        className={`rounded-2xl border bg-white p-4 shadow-xs transition-all duration-300 hover:shadow-md ${
+          isNewlyArrived
+            ? 'border-[#F97316] ring-2 ring-[#F97316]/35'
+            : 'border-[#E5E7EB]'
+        } ${
           isUrgent ? 'border-l-4 border-l-[#EF4444]' : isHigh ? 'border-l-4 border-l-[#F97316]' : ''
         }`}
       >
@@ -206,6 +188,11 @@ export default function KitchenDashboardPage() {
                 <span className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
                   {order.orderNumber}
                 </span>
+                {isNewlyArrived && (
+                  <span className="animate-pulse rounded-full bg-[#F97316] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                    New
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-xs font-medium text-[#64748B]">
                 {order.customerName ? `Guest: ${order.customerName}` : 'Dine-In QR Order'}
@@ -438,7 +425,7 @@ export default function KitchenDashboardPage() {
 
                 <button
                   type="button"
-                  onClick={() => setSoundEnabled((v) => !v)}
+                  onClick={() => setSoundEnabled(!soundEnabled)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs hover:bg-white/30"
                 >
                   {soundEnabled ? (
@@ -452,6 +439,14 @@ export default function KitchenDashboardPage() {
                       <span>Muted</span>
                     </>
                   )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void testSound()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs hover:bg-white/30"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>Test Sound</span>
                 </button>
               </div>
             </div>

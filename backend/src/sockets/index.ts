@@ -12,6 +12,7 @@ import { RestaurantMembership } from '../models/restaurantMembership.model';
 import { User } from '../models/user.model';
 import {
   buildKitchenRoom,
+  buildOrderAlertsRoom,
   buildPublicMenuRoom,
   buildPublicOrderRoom,
   buildRestaurantRoom,
@@ -79,6 +80,13 @@ async function resolveSocketAuth(socket: Socket): Promise<SocketAuthContext | nu
   };
 }
 
+function canReceiveOrderAlerts(authCtx: SocketAuthContext): boolean {
+  return (
+    authCtx.permissions.has(PERMISSIONS.ORDERS_READ) ||
+    authCtx.permissions.has(PERMISSIONS.KITCHEN_READ)
+  );
+}
+
 export function registerSocketHandlers(io: SocketIOServer): void {
   io.use((socket, next) => {
     void resolveSocketAuth(socket)
@@ -98,6 +106,9 @@ export function registerSocketHandlers(io: SocketIOServer): void {
 
     if (authCtx?.restaurantId) {
       void socket.join(buildRestaurantRoom(authCtx.restaurantId));
+      if (canReceiveOrderAlerts(authCtx)) {
+        void socket.join(buildOrderAlertsRoom(authCtx.restaurantId));
+      }
       if (authCtx.permissions.has(PERMISSIONS.KITCHEN_READ)) {
         void socket.join(buildKitchenRoom(authCtx.restaurantId));
       }
@@ -127,6 +138,11 @@ export function registerSocketHandlers(io: SocketIOServer): void {
               code: 'FORBIDDEN_ROOM',
               message: 'Not authorized to join this restaurant room',
             });
+            return;
+          }
+
+          if (subRoom === 'orders' && !canReceiveOrderAlerts(authCtx)) {
+            ack?.({ ok: false, code: 'FORBIDDEN_ROOM', message: 'Missing orders permission' });
             return;
           }
 

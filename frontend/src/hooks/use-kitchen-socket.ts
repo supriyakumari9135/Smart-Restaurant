@@ -57,20 +57,30 @@ export function useKitchenSocket(onNewOrder?: () => void) {
       ]);
     };
 
-    socket.on('connect', () => {
+    const handleConnect = () => {
       setConnected(true);
       void queryClient.invalidateQueries({ queryKey: ['kitchen-queue'] });
-    });
+    };
 
-    socket.on('disconnect', () => {
+    const handleDisconnect = () => {
       setConnected(false);
+    };
+
+    const handlers = KITCHEN_EVENTS.map((eventName) => {
+      const handler = () => refreshQueue(eventName);
+      socket.on(eventName, handler);
+      return { eventName, handler };
     });
 
-    for (const eventName of KITCHEN_EVENTS) {
-      socket.on(eventName, () => refreshQueue(eventName));
-    }
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
 
     return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      for (const { eventName, handler } of handlers) {
+        socket.off(eventName, handler);
+      }
       setConnected(false);
       socket.disconnect();
     };

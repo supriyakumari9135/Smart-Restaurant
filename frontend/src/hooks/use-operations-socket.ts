@@ -95,22 +95,22 @@ export function useOperationsSocket(options?: {
       setConnected(false);
     };
 
-    const eventHandler = () => {
-      void invalidateOperationalQueries('event');
-    };
+    const handlers = OPERATIONS_EVENTS.map((eventName) => {
+      const handler = () => {
+        void invalidateOperationalQueries(eventName);
+      };
+      socket.on(eventName, handler);
+      return { eventName, handler };
+    });
 
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
 
-    for (const eventName of OPERATIONS_EVENTS) {
-      socket.on(eventName, eventHandler);
-    }
-
     return () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
-      for (const eventName of OPERATIONS_EVENTS) {
-        socket.off(eventName, eventHandler);
+      for (const { eventName, handler } of handlers) {
+        socket.off(eventName, handler);
       }
       setConnected(false);
       socket.disconnect();

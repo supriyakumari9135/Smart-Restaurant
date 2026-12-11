@@ -23,6 +23,7 @@ export const SOCKET_EVENTS = {
   CUSTOMER_ORDER_CREATED: 'customer:order-created',
   CUSTOMER_ORDER_STATUS_UPDATED: 'customer:order-status-updated',
   ORDER_CREATED_CONTRACT: 'order.created',
+  NEW_ORDER: 'new-order',
   ORDER_ACCEPTED_CONTRACT: 'order.accepted',
   ORDER_PREPARING_CONTRACT: 'order.preparing',
   ORDER_READY_CONTRACT: 'order.ready',

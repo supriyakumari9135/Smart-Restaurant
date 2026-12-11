@@ -1,9 +1,13 @@
 import { getSocketServer } from '../config/socket';
-import { SocketEventName } from '../constants/socketEvents';
+import { SOCKET_EVENTS, SocketEventName } from '../constants/socketEvents';
 import { logger } from '../utils/logger';
 
 export function buildRestaurantRoom(restaurantId: string): string {
   return `restaurant:${restaurantId}`;
+}
+
+export function buildOrderAlertsRoom(restaurantId: string): string {
+  return `restaurant:${restaurantId}:orders`;
 }
 
 export function buildKitchenRoom(restaurantId: string): string {
@@ -43,6 +47,25 @@ export const realtimeService = {
       emittedAt: new Date().toISOString(),
     });
     logger.info('Socket event emitted to restaurant room', { event, room });
+  },
+
+  emitNewOrder(restaurantId: string, payload: Record<string, unknown>): void {
+    const io = getSocketServer();
+    if (!io) {
+      return;
+    }
+    const room = buildOrderAlertsRoom(restaurantId);
+    io.to(room).emit(SOCKET_EVENTS.NEW_ORDER, {
+      ...payload,
+      restaurantId,
+      emittedAt: new Date().toISOString(),
+    });
+    logger.info('New order notification emitted to order-alerts room', {
+      event: SOCKET_EVENTS.NEW_ORDER,
+      room,
+      orderId: payload.orderId,
+      eventId: payload.eventId,
+    });
   },
 
   emitToKitchen(

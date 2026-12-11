@@ -2,6 +2,7 @@
 
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
+import { OrderRealtimeAlerts } from '@/components/notifications/order-realtime-alerts';
 import { AuthProvider } from './auth-provider';
 import { createQueryClient } from './query-client';
 
@@ -14,7 +15,10 @@ export function AppProviders({ children }: AppProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>{children}</AuthProvider>
+      <AuthProvider>
+        {children}
+        <OrderRealtimeAlerts />
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

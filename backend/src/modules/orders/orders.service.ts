@@ -675,6 +675,20 @@ export const ordersService = {
       availability.estimatedPreparationTime
     );
 
+    realtimeService.emitNewOrder(restaurant._id.toString(), {
+      eventId: crypto.randomUUID(),
+      orderId: createdOrder._id.toString(),
+      orderNumber: createdOrder.orderNumber,
+      tableId: table._id.toString(),
+      tableNumber: createdOrder.tableNumberSnapshot,
+      tableName:
+        createdOrder.tableDisplayNameSnapshot || `Table ${createdOrder.tableNumberSnapshot}`,
+      totalAmount: createdOrder.totalAmount,
+      currency: createdOrder.currency,
+      itemCount: createdOrder.items.reduce((sum, item) => sum + item.quantity, 0),
+      createdAt: createdOrder.createdAt.toISOString(),
+      status: createdOrder.status,
+    });
     realtimeService.emitToRestaurant(
       restaurant._id.toString(),
       SOCKET_EVENTS.ORDER_CREATED_CONTRACT,

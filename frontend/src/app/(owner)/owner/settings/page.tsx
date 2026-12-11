@@ -17,6 +17,7 @@ import { ProtectedRoute } from '@/components/auth/protected-route';
 import { ErrorState } from '@/components/common/error-state';
 import { LoadingState } from '@/components/common/loading-state';
 import { PageHeader } from '@/components/common/page-header';
+import { OrderSoundSettingsCard } from '@/components/notifications/order-sound-settings-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -524,6 +525,8 @@ export default function OwnerSettingsPage() {
             }}
           />
         )}
+
+        <OrderSoundSettingsCard />
 
         <ChangePasswordCard />
 
